@@ -3,6 +3,15 @@
 [HintDot](https://hintdot.com) analytics for Unity games: sessions, levels, custom events, errors,
 crashes and hardware, queued on disk for offline play. Unity 6.6 or later.
 
+## Platforms
+
+- **Supported:** Windows, macOS and Linux players and dedicated servers, and the Editor on them.
+- **Crash reports** come only from Windows players, the one case where Unity's crash handler writes
+  a report.
+- **Not supported yet:** Android, iOS and WebGL. Nothing blocks a build for them, but the SDK is not
+  tested there, and iOS shows up as `iphoneplayer` instead of `ios`. WebGL has no file system for
+  the offline queue.
+
 ## Install
 
 Package Manager → **+** → **Install package from git URL**:
