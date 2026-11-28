@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using HintDotSdk.Core;
+using NUnit.Framework;
+
+namespace HintDotSdk.Tests
+{
+    public sealed class FacadePartsTests
+    {
+        [Test]
+        public void Pending_ReplaysConsentBeforeTheEvents()
+        {
+            using (var test = new TestClient(HintDotMode.Full))
+            {
+                var pending = new PendingCalls();
+                var props = new Dictionary<string, object> { ["boss"] = "hydra" };
+                pending.Track("boss_defeated", props);
+                props["boss"] = "changed after the call";
+                pending.SetConsent(true);
+
+                pending.ReplayInto(test.Client, NullLog.Instance);
+
+                Assert.That(test.Client.Consent, Is.EqualTo(HintDotConsent.Granted));
+                string queued = string.Join("\n", test.DrainQueue());
+                Assert.That(queued, Does.Contain("\"boss\":\"hydra\""), "the props were copied at the call");
+                Assert.That(queued, Does.Contain("first_launch"));
+                Assert.That(pending.Consent, Is.Null, "the buffer is emptied");
+            }
+        }
+
+        /* Scenario C6: an opt-out before Init drops what was tracked before it. */
+        [Test]
+        public void Pending_ReplaysTheOptOutFirst()
+        {
+            using (var test = new TestClient(HintDotMode.Full))
+            {
+                var pending = new PendingCalls();
+                pending.Track("boss_defeated", null);
+                pending.SetConsent(true);
+                pending.SetOptOut(true);
+
+                pending.ReplayInto(test.Client, NullLog.Instance);
+
+                Assert.That(test.Client.OptedOut, Is.True);
+                Assert.That(test.Client.Consent, Is.EqualTo(HintDotConsent.Unknown), "the yes is ignored");
+                Assert.That(test.DrainQueue(), Is.Empty);
+                Assert.That(pending.OptOut, Is.Null, "the buffer is emptied");
+            }
+        }
+
+        [Test]
+        public void Pending_KeepsAtMostTheCapAndWarnsOnce()
+        {
+            using (var test = new TestClient())
+            {
+                var pending = new PendingCalls();
+                for (int i = 0; i < PendingCalls.MaxEvents + 5; i++)
+                {
+                    pending.Track("tick", null);
+                }
+
+                var log = new TestClient.ListLog();
+                pending.ReplayInto(test.Client, log);
+
+                Assert.That(test.Drain("tick"), Has.Count.EqualTo(PendingCalls.MaxEvents));
+                Assert.That(log.Messages, Has.Count.EqualTo(1));
+            }
+        }
+
+        [Test]
+        public void Init_WithoutAnEndpoint_Throws()
+        {
+            /* Without an endpoint Init throws before it touches the facade's state. */
+            Assert.Throws<ArgumentException>(() => HintDot.Init(new HintDotSettings { DebugApiKey = "k", ApiKey = "k" }));
+            Assert.Throws<ArgumentException>(() => HintDot.Init(null));
+        }
+
+        [Test]
+        public void BuildKeys_PickTheKindsOwnKeyAndNeverAnother()
+        {
+            var settings = new HintDotSettings { ApiKey = " release ", PlaytestApiKey = "playtest", DebugApiKey = "" };
+
+            Assert.That(BuildKeys.For(settings, BuildKind.Release), Is.EqualTo("release"));
+            Assert.That(BuildKeys.For(settings, BuildKind.Playtest), Is.EqualTo("playtest"));
+            Assert.That(BuildKeys.For(settings, BuildKind.Debug), Is.Empty, "no fallback to the release key");
+        }
+
+        [Test]
+        public void BuildKeys_TheEditorIsADebugBuild()
+        {
+            Assert.That(BuildKeys.Current, Is.EqualTo(BuildKind.Debug));
+        }
+    }
+}

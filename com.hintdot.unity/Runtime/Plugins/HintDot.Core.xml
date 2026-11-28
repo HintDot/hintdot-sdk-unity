@@ -1,0 +1,1104 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>HintDot.Core</name>
+    </assembly>
+    <members>
+        <member name="T:HintDotSdk.Core.CrashLog">
+            <summary>
+            What the crashed run's <c>Player.log</c> says about the crash: Unity's crash handler writes the
+            native stack into it (between <c>========== OUTPUTTING STACK TRACE</c> and <c>END OF STACKTRACE</c>,
+            one <c>0x… (Module) function</c> line per frame) and keeps a copy beside the minidump.
+            </summary>
+            <remarks>
+            Nothing that may name the player leaves the device: every absolute path is cut to its file name,
+            frame addresses (different on every run) are dropped, and the size is capped. Thread-safe.
+            </remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.CrashLog.MaxLines">
+            <summary>The log lines before the crash that are kept, at most.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.CrashLog.MaxLogLength">
+            <summary>The kept log lines, at most this many characters together.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.CrashLog.Read(System.String,System.String@,System.String@)">
+            <summary>
+            The crash's stack and the log lines before it from <paramref name="playerLog"/>. Both empty when
+            the file is missing, unreadable or holds no crash. Never throws for I/O.
+            </summary>
+            <param name="playerLog">the <c>Player.log</c> in the crash report's folder</param>
+            <param name="stack">one frame per line: module, then the function and source when Unity knew them</param>
+            <param name="log">up to <see cref="F:HintDotSdk.Core.CrashLog.MaxLines"/> lines written before the crash</param>
+        </member>
+        <member name="M:HintDotSdk.Core.CrashLog.Scrub(System.String)">
+            <summary>
+            <paramref name="text"/> with every absolute path cut to its last part
+            (<c>C:\Users\name\Game\file.cpp</c> becomes <c>file.cpp</c>).
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.CrashReports">
+            <summary>
+            Finds the crash Unity's crash handler recorded for an earlier run of the game: a
+            <c>Crash_&lt;date&gt;_&lt;time&gt;</c> folder with a minidump, under the folder
+            <c>UnityEngine.Windows.CrashReporting.crashReportFolder</c> names.
+            </summary>
+            <remarks>Thread-safe: no shared state.</remarks>
+        </member>
+        <member name="M:HintDotSdk.Core.CrashReports.FindBetween(System.String,System.DateTime,System.DateTime)">
+            <summary>
+            The newest crash written between <paramref name="from"/> and <paramref name="to"/> (UTC), or
+            <c>null</c> when there is none or the folder cannot be read. Never throws for I/O.
+            </summary>
+            <param name="folder">this run's crash report folder, or the folder holding the
+            <c>Crash_*</c> folders. <c>null</c> or empty when the platform has none</param>
+            <param name="from">when the session that did not close started</param>
+            <param name="to">now: a dump stamped later belongs to no earlier run</param>
+        </member>
+        <member name="T:HintDotSdk.Core.DispatcherSettings">
+            <summary>Where and how a <see cref="T:HintDotSdk.Core.Dispatcher"/> sends.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.Url">
+            <summary>The ingestion URL, <c>…/api/v1/events</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.ApiKey">
+            <summary>The app's ingestion key.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.Sdk">
+            <summary>The SDK and its version, <c>unity/0.1.0</c>: marks the batch as an SDK's.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.Debug">
+            <summary>True for the Editor and development builds: the server hides them in reports.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.Interval">
+            <summary>How often to look for queued batches while nothing else asks for a send.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.Dispatcher">
+            <summary>
+            Sends the queue's batches, oldest first and one request at a time, and applies
+            <see cref="T:HintDotSdk.Core.SendPolicy"/> to each answer.
+            </summary>
+            <remarks>
+            Driven by <see cref="M:HintDotSdk.Core.Dispatcher.Tick"/>, which the Unity layer calls from the main thread, because
+            <c>UnityWebRequest</c> lives there. The batch envelope is built at each attempt, so
+            <c>sent_at</c> is always that attempt's device time: a time kept from an earlier attempt would
+            make the server shift every event forward by the gap between the two. Thread-safe.
+            </remarks>
+        </member>
+        <member name="M:HintDotSdk.Core.Dispatcher.#ctor(HintDotSdk.Core.EventQueue,HintDotSdk.Core.ITransport,HintDotSdk.Core.IClock,System.Func{System.Boolean},HintDotSdk.Core.ILog,System.Random,HintDotSdk.Core.DispatcherSettings)">
+            <param name="queue">the batches to send</param>
+            <param name="transport">sends a request</param>
+            <param name="clock">the device time for <c>sent_at</c>, the interval and the backoff</param>
+            <param name="isOnline">false while the device has no network at all. Checked before each attempt</param>
+            <param name="log">told about dropped batches and a rejected key</param>
+            <param name="random">the backoff jitter</param>
+            <param name="settings">the endpoint and the batch envelope</param>
+        </member>
+        <member name="P:HintDotSdk.Core.Dispatcher.Stopped">
+            <summary>
+            True once the server answered 401: the key is unknown or was replaced. Nothing is sent
+            until the next launch. The queue is kept for a corrected key.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.Dispatcher.Tick">
+            <summary>
+            Starts an attempt when one is due: the interval has passed or <see cref="M:HintDotSdk.Core.Dispatcher.Flush"/> was
+            called, no backoff is running, no request is in flight, and the device is online. Seals the
+            batch being filled first, so the newest events go too.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.Dispatcher.Flush">
+            <summary>
+            Makes the next <see cref="M:HintDotSdk.Core.Dispatcher.Tick"/> send without waiting for the interval. A running backoff
+            is kept: the server asked for the pause.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.Dispatcher.Reset">
+            <summary>Forgets the backoff: the queue was cleared, there is nothing to back off for.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.ErrorFilter">
+            <summary>
+            Lets an error through once per session, and at most <see cref="F:HintDotSdk.Core.ErrorFilter.MaxPerSession"/> distinct
+            errors per session: a throwing <c>Update()</c> would otherwise report every frame (Aptabase's
+            rule). Errors are told apart by type and <see cref="T:HintDotSdk.Core.ErrorKey"/>, the key the server groups by,
+            so a message carrying an id or an index does not make one bug look like many.
+            </summary>
+            <remarks>Not thread-safe: <see cref="T:HintDotSdk.Core.HintDotClient"/> calls it under its own lock.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.ErrorFilter.MaxPerSession">
+            <summary>Distinct errors reported per session.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ErrorFilter.Admit(System.String,System.String,System.Collections.Generic.IList{HintDotSdk.Core.StackFrame})">
+            <summary>
+            True the first time this type and first in-app frame (or, without one, this type and masked
+            message) occur in the session, while under the cap. Null arguments count as empty.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ErrorFilter.Reset">
+            <summary>Starts counting afresh: a new session began.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.ErrorKey">
+            <summary>
+            What an error is grouped by, the server's grouping rule:
+            the function of the first in-app frame, or without one the message with quoted text, hex ids and
+            numbers masked. Every SDK applies it to dedup on the device. A change here is a change in the
+            server and in every other SDK.
+            </summary>
+            <remarks>Stateless and thread-safe.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.ErrorKey.MaxMessage">
+            <summary>The masked message is cut to this many characters.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ErrorKey.Frame(System.Collections.Generic.IList{HintDotSdk.Core.StackFrame})">
+            <summary>
+            The function of the first in-app frame, trimmed. Empty, never null, when no frame is in-app
+            or <paramref name="frames"/> is null.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ErrorKey.Message(System.String)">
+            <summary>
+            <paramref name="message"/> with quoted text masked as <c>'*'</c>, then hex ids as <c>*</c>,
+            then numbers as <c>#</c>, cut to <see cref="F:HintDotSdk.Core.ErrorKey.MaxMessage"/>. Empty for null.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.EventQueue">
+            <summary>
+            The events waiting to be sent, kept on disk so that offline play survives a quit, a crash and
+            days without a connection.
+            </summary>
+            <remarks>
+            <para>
+            One file is one batch: <c>current.ndjson</c> collects events, one JSON object per line, and is
+            sealed under a UUID v7 name (so the folder sorts by age) when it reaches
+            <see cref="F:HintDotSdk.Core.EventQueue.MaxEventsPerFile"/> or at a send attempt. A sealed file is sent as often as needed
+            with the same lines, and the server drops the repeats by <c>event_id</c>.
+            </para>
+            <para>
+            <see cref="M:HintDotSdk.Core.EventQueue.Append(System.String,System.Boolean)"/> only buffers in memory and is cheap on any thread. <see cref="M:HintDotSdk.Core.EventQueue.Persist"/>
+            writes the buffer, and every other operation persists first. A line torn by a crash is skipped
+            on read. The folder is capped by <see cref="F:HintDotSdk.Core.EventQueue.MaxAge"/> and by a size, the oldest files dropped
+            first. Nothing is written to disk before the first event, so an empty queue leaves no folder.
+            </para>
+            <para>Thread-safe: every member takes one lock.</para>
+            </remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.EventQueue.MaxEventsPerFile">
+            <summary>Events per file: the most the server accepts in one batch.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.EventQueue.DefaultMaxBytes">
+            <summary>The size cap of the folder, 10 MB.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.EventQueue.MaxAge">
+            <summary>Files older than this are dropped. The server rejects events older than 31 days.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.#ctor(System.String,HintDotSdk.Core.IClock,HintDotSdk.Core.ILog,System.Int64)">
+            <param name="directory">the queue folder. Created on the first write</param>
+            <param name="clock">names sealed files and judges their age</param>
+            <param name="log">told about dropped files and torn lines</param>
+            <param name="maxBytes">the size cap. <see cref="F:HintDotSdk.Core.EventQueue.DefaultMaxBytes"/> outside tests</param>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Append(System.String,System.Boolean)">
+            <summary>
+            Queues one event line. When the folder would grow past the size cap, the oldest sealed
+            files are dropped first, unless <paramref name="essential"/>: <c>session_start</c> and
+            <c>session_end</c>, which retention and session length are built from, never cause a drop.
+            </summary>
+            <param name="json">one JSON object without line breaks (<see cref="M:HintDotSdk.Core.HintDotEvent.ToJson"/>)</param>
+            <param name="essential">true for session events</param>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Persist">
+            <summary>
+            Writes the buffered lines to <c>current.ndjson</c>. On an I/O error they stay buffered for
+            the next call. Called by a background writer, and before a quit.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Seal">
+            <summary>Closes <c>current.ndjson</c> as a batch of its own, if it holds any event.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Oldest">
+            <summary>
+            The oldest sealed batch, or <c>null</c> when none waits. Files past <see cref="F:HintDotSdk.Core.EventQueue.MaxAge"/> and
+            files with no readable line are deleted on the way. Torn lines are left out of
+            <see cref="F:HintDotSdk.Core.QueuedFile.Lines"/>.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Delete(HintDotSdk.Core.QueuedFile)">
+            <summary>Deletes a sent or rejected batch. A batch already gone is ignored.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Split(HintDotSdk.Core.QueuedFile)">
+            <summary>
+            Replaces a batch the server found too large with its two halves, in the same place of the
+            order.
+            </summary>
+            <returns><c>false</c>, leaving the file as it is, when it holds a single event</returns>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Clear">
+            <summary>Deletes every queued event, buffered or on disk: the player said no.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.HasSealed">
+            <summary>True when a sealed batch waits. Does not read the files.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Count">
+            <summary>The number of events queued, buffered ones included. Reads the folder.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.QueuedFile">
+            <summary>A sealed batch read for sending.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.QueuedFile.Name">
+            <summary>The file name inside the queue folder.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.QueuedFile.Lines">
+            <summary>The readable event lines, in the order they were queued. Never empty.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.QueuedFile.#ctor(System.String,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>Wraps a batch read from <paramref name="name"/>.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.EventRules">
+            <summary>
+            The server's rules for event names and properties, checked before an
+            event is queued: a typo shows up as a warning in the Editor instead of an event the server
+            silently rejects.
+            </summary>
+            <remarks>Thread-safe: no shared state.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.EventRules.MaxProps">
+            <summary>At most this many custom properties per event. The server rejects more.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.EventRules.MaxValueLength">
+            <summary>Property values are stored as text of at most this many characters. Longer ones are cut.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.EventRules.MaxStackLength">
+            <summary>An error's stack trace is stored as text of at most this many characters. A longer one is cut.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.EventRules.TryPrepare(System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Collections.Generic.Dictionary{System.String,System.Object}@,System.String@)">
+            <summary>
+            Checks an event and copies its properties into the form the queue stores.
+            </summary>
+            <param name="name">the event name: letters, digits, <c>_ . : -</c>, 1 to 64 characters</param>
+            <param name="props">custom properties, may be <c>null</c>. Keys follow the name rule</param>
+            <param name="clean">on success, the properties with strings, numbers and booleans kept,
+            <c>null</c> kept, any other value written as JSON text, and text cut to
+            <see cref="F:HintDotSdk.Core.EventRules.MaxValueLength"/></param>
+            <param name="problem">on failure, a sentence for the developer. <c>null</c> on success</param>
+            <returns><c>false</c> when the server would reject the event</returns>
+        </member>
+        <member name="M:HintDotSdk.Core.EventRules.Cut(System.String,System.Int32)">
+            <summary><paramref name="text"/> cut to <paramref name="max"/> characters. <c>null</c> stays <c>null</c>.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HangWatch">
+            <summary>
+            Notices that the main thread stopped ticking while the game was in the foreground: a freeze. The
+            main thread reports each tick with <see cref="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)"/>. <see cref="M:HintDotSdk.Core.HangWatch.Check"/>, once a second on the
+            watch's own thread, reports a stall once the last beat is <see cref="F:HintDotSdk.Core.HangWatch.Threshold"/> old.
+            </summary>
+            <remarks>
+            An unfocused or paused game is not watched: Unity may stop calling <c>Update</c> then. A gap in
+            the checks themselves longer than the threshold means the whole process or the machine was
+            suspended (sleep, a debugger), not a freeze, and starts the count again. One stall is reported once.
+            The next beat ends it. Thread-safe.
+            </remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.HangWatch.Threshold">
+            <summary>
+            How long without a tick counts as a freeze: Windows calls a window "not responding" after
+            5 seconds without reading its messages (<c>IsHungAppWindow</c>).
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HangWatch.#ctor(HintDotSdk.Core.IClock,System.Func{System.DateTime,System.Boolean})">
+            <param name="clock">the device clock</param>
+            <param name="onStall">called on the checking thread with the last beat's time. Returns
+            <c>false</c> when it could not record the stall, and it is offered again at the next check</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)">
+            <summary>A main-thread tick at <paramref name="now"/>. <paramref name="active"/> is false while the game is unfocused or paused.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HangWatch.Check">
+            <summary>Looks at the time since the last beat and reports a stall. Called once a second by <see cref="M:HintDotSdk.Core.HangWatch.Run"/>, by hand in tests.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HangWatch.Run">
+            <summary>Starts the background thread that calls <see cref="M:HintDotSdk.Core.HangWatch.Check"/> every second. Idempotent.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HangWatch.Dispose">
+            <summary>Stops the background thread, if running.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HintDotClient">
+            <summary>
+            The engine-free SDK: consent, sessions, automatic events, the disk queue and sending.
+            The Unity layer owns one instance and forwards the
+            application's lifecycle to it.
+            </summary>
+            <remarks>
+            <para>
+            Call <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> once, then <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/> every frame or so from the main thread,
+            and <see cref="M:HintDotSdk.Core.HintDotClient.OnFocus(System.Boolean)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.OnPause(System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> as Unity reports them.
+            <see cref="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})"/> and <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/> may be called from any thread. Calls before
+            <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> or after <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> are ignored.
+            </para>
+            <para>
+            Both modes collect from <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> without an identifier.
+            In full mode <see cref="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)"/> with <c>true</c> adds an install id from then on, and
+            <c>false</c> drops it with every event queued under it. Collecting goes on anonymously.
+            <see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/> with <c>true</c> stops all collection, the anonymous kind included.
+            </para>
+            <para>Never throws for bad input or I/O: problems go to <see cref="F:HintDotSdk.Core.HintDotHost.Log"/>. Thread-safe.</para>
+            </remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.IngestPath">
+            <summary>The ingestion path under <see cref="F:HintDotSdk.Core.HintDotConfig.Endpoint"/>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.SaveInterval">
+            <summary>How often the open session is saved for recovery after a crash.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.SendInterval">
+            <summary>How often queued events are sent in a release build.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.DebugSendInterval">
+            <summary>How often queued events are sent in the Editor and development builds.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.HeartbeatInterval">
+            <summary>
+            The longest a focused session goes without an event: after this long with none, a
+            <c>heartbeat</c> tells the server the session is still played, so a
+            realtime view keeps counting it. It is sent with the next tick rather than at the next
+            <see cref="F:HintDotSdk.Core.HintDotClient.SendInterval"/>. The server counts a session silent after 90 seconds with no event,
+            which leaves room for one late send, not for three missed keep-alives.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.HeartbeatEvent">
+            <summary>The name of the SDK's keep-alive event.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.CrashEvent">
+            <summary>
+            The name of the event a native crash is reported with on the next launch: <c>code</c>,
+            <c>module</c>, <c>offset</c> and, for an access violation, <c>access</c> and <c>address</c>, with
+            the crashed run's stack and last log lines.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.#ctor(HintDotSdk.Core.HintDotConfig,HintDotSdk.Core.HintDotHost)">
+            <exception cref="T:System.ArgumentException">the key, endpoint, data folder or transport is missing</exception>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotClient.Directory">
+            <summary>
+            This app key's folder: <c>state.json</c> and <c>queue/</c>. One folder per key, so two
+            games on one PC never share a queue.
+            </summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotClient.Consent">
+            <summary>The player's stored consent answer.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotClient.OptedOut">
+            <summary>True while the player has opted out of all collection (<see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/>).</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotClient.Queue">
+            <summary>The queue, for the Unity layer's diagnostics and for tests.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotClient.Hangs">
+            <summary>
+            The freeze watch, for tests: <c>null</c> until collecting starts, and always when
+            <see cref="F:HintDotSdk.Core.HintDotHost.WatchHangs"/> is off.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Start">
+            <summary>
+            Loads the stored state and, unless the player opted out, ends a session the previous run left open
+            (<c>reason: recovered</c>, with its <c>cause</c>: <c>crash</c> when
+            <see cref="F:HintDotSdk.Core.HintDotHost.CrashFolder"/> holds a crash report written since it started, <c>hang</c> when
+            the game was frozen at the end, else <c>unknown</c>) and starts a new one. Idempotent.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})">
+            <summary>
+            Queues a custom event. Dropped with a warning when it breaks the server's rules
+            (<see cref="T:HintDotSdk.Core.EventRules"/>). Dropped silently while the player has opted out. An event the game sends
+            while the SDK holds it unfocused or paused marks it active again (a <c>heartbeat</c> with
+            <c>focused: true</c>): the game is being played, whatever focus the engine last reported.
+            </summary>
+            <param name="name">the event name</param>
+            <param name="props">custom properties, may be <c>null</c>. Copied, so the caller may reuse it</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)">
+            <summary>
+            Queues an <c>error</c> event for an unhandled exception, with its stack parsed into
+            <c>frames</c> (<see cref="T:HintDotSdk.Core.StackParser"/>): once per type and first in-app frame per session
+            (<see cref="T:HintDotSdk.Core.ErrorFilter"/>), at most
+            <see cref="F:HintDotSdk.Core.ErrorFilter.MaxPerSession"/> distinct ones. The type and message
+            are cut to <see cref="F:HintDotSdk.Core.EventRules.MaxValueLength"/> characters, the stack (sent in its own
+            field, not as a property) to <see cref="F:HintDotSdk.Core.EventRules.MaxStackLength"/>. Ignored when
+            <see cref="F:HintDotSdk.Core.HintDotConfig.ReportErrors"/> is off.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)">
+            <summary>
+            Records the player's answer. It is stored, so later launches keep it. In full mode <c>true</c>
+            gives the install a new id and <c>first_launch</c>, and the open session goes on under it.
+            <c>false</c> after a <c>true</c> deletes the id, every queued event and the open session, and
+            starts a new anonymous one. In anonymous mode the answer changes nothing sent. Repeating the
+            current answer does nothing, and so does any answer while the player has opted out
+            (<see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/>).
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)">
+            <summary>
+            The player's "do not count me", for a game's settings or privacy screen rather than the consent
+            dialog: the objection the consent-free anonymous collection must allow.
+            <c>true</c> deletes the queue, the install id, the consent answer and the open session without
+            sending a <c>session_end</c>, and stops all collection, on later launches too. <c>false</c>
+            starts again anonymously with a new session, as on a first launch with no answer. Repeating the
+            current choice does nothing.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Tick">
+            <summary>
+            The main-thread tick: times the session out after 30 minutes of inactivity, saves it
+            every <see cref="F:HintDotSdk.Core.HintDotClient.SaveInterval"/>, sends a <c>heartbeat</c> at once when the focused session has
+            queued nothing for <see cref="F:HintDotSdk.Core.HintDotClient.HeartbeatInterval"/> and the device is online, and sends when a
+            send is due. Each call tells the freeze watch (<see cref="F:HintDotSdk.Core.HintDotHost.WatchHangs"/>) the main thread
+            is alive, so call it from the main thread only.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.OnFocus(System.Boolean)">
+            <summary>
+            Unity's <c>OnApplicationFocus</c>. Losing focus queues a <c>heartbeat</c> with
+            <c>focused: false</c> (the player stepped away, the game did not stop), saves the session
+            and sends at once. Regaining it after 30 minutes ends the old session and starts a new one.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.OnPause(System.Boolean)">
+            <summary>Unity's <c>OnApplicationPause</c>: as <see cref="M:HintDotSdk.Core.HintDotClient.OnFocus(System.Boolean)"/>, with pausing as losing focus.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Flush">
+            <summary>Makes the next <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/> send without waiting for the interval.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Quit">
+            <summary>
+            Unity's <c>Application.quitting</c>: queues <c>session_end</c> (<c>reason: quit</c>) and
+            writes the queue to disk. The next launch sends it. Nothing is sent now, so the player's
+            quit is never delayed. Later calls are ignored.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Dispose">
+            <summary>Same as <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/>.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HintDotMode">
+            <summary>How the SDK identifies the player.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotMode.Full">
+            <summary>
+            Anonymous from the start, as <see cref="F:HintDotSdk.Core.HintDotMode.Anonymous"/>. An install id once the player agrees
+            (retention and returning players), dropped again when they withdraw.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotMode.Anonymous">
+            <summary>
+            Never an identifier on the device, whatever the player answers: the server counts players
+            by a salted hash. No retention.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HintDotConfig">
+            <summary>What the developer configures and what the game reports about itself.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.ApiKey">
+            <summary>The app's ingestion key from the dashboard.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.Endpoint">
+            <summary>The service's base URL, <c>https://api.hintdot.com</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.Mode">
+            <summary>The identification mode.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.AppVersion">
+            <summary>The game's version (<c>Application.version</c>).</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.Build">
+            <summary>
+            The build id (<c>Application.buildGUID</c>). A change with the same version is an update too.
+            Empty when unknown (the Editor): then only the version decides, and the last known build is kept.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.Platform">
+            <summary>The platform tag: <c>windows</c>, <c>macos</c> or <c>linux</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.Sdk">
+            <summary>The SDK and its version, <c>unity/0.1.0</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.Engine">
+            <summary>The game engine's name in lower case (<c>unity</c>), sent on every event. Empty when unknown.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.EngineVersion">
+            <summary>The engine's version as it reports it (<c>Application.unityVersion</c>), sent on every event.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.Debug">
+            <summary>True in the Editor and development builds: hidden in reports, sent every 2 seconds.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.ReportErrors">
+            <summary>Whether unhandled exceptions become <c>error</c> events.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HintDotHost">
+            <summary>
+            What the SDK needs from its surroundings. The Unity layer passes Unity's. Tests pass fakes.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.Clock">
+            <summary>The device clock.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.Transport">
+            <summary>Sends requests.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.IsOnline">
+            <summary>False while the device has no network at all (<c>internetReachability</c>).</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.DataDirectory">
+            <summary>
+            The root for the SDK's files (<c>Application.persistentDataPath</c>). The SDK uses
+            <c>hintdot/&lt;key hash&gt;/</c> inside it.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.Log">
+            <summary>Where warnings go.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.DeviceProps">
+            <summary>
+            The hardware and OS properties for <c>session_start</c> (<c>os_version</c>, <c>cpu</c>,
+            <c>gpu</c> …). Called once per session, on the thread that starts it.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.Random">
+            <summary>The backoff jitter.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.BackgroundWrites">
+            <summary>
+            True to write queued events to disk on a background thread. False writes them at each
+            <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/>, which tests rely on.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.CrashFolder">
+            <summary>
+            The folder Unity's crash handler writes this run's report to
+            (<c>UnityEngine.Windows.CrashReporting.crashReportFolder</c>), read when a session was left open
+            to tell a crash from a kill. <c>null</c> where there is none (other platforms, the Editor).
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.WatchHangs">
+            <summary>
+            True to watch for freezes (<see cref="T:HintDotSdk.Core.HangWatch"/>). False in the Editor, where breakpoints and
+            domain reloads stop the main thread on purpose. The watch runs on its own thread only when
+            <see cref="F:HintDotSdk.Core.HintDotHost.BackgroundWrites"/> is on. Tests call <see cref="M:HintDotSdk.Core.HangWatch.Check"/> by hand.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HintDotEvent">
+            <summary>
+            One event as the SDK queues and sends it: an object of the server's
+            <c>POST /api/v1/events</c> <c>events</c> array.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.EventId">
+            <summary>A UUID v7 chosen here, so the server can drop a resent copy.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Name">
+            <summary>The event name, already checked by <see cref="T:HintDotSdk.Core.EventRules"/>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.ClientTime">
+            <summary>The device time the event happened at, UTC.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.InstallId">
+            <summary>The install id in full mode. <c>null</c> in anonymous mode.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.AnonId">
+            <summary>
+            The device's random id for the week, sent instead of <see cref="F:HintDotSdk.Core.HintDotEvent.InstallId"/> when there is none.
+            <c>null</c> otherwise, and then not sent.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.SessionId">
+            <summary>The SDK session the event belongs to.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Seq">
+            <summary>The event's number within its session, from 0.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.AppVersion">
+            <summary>The game's version. Empty when unknown.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Platform">
+            <summary>The platform tag (<c>windows</c>, <c>macos</c>, <c>linux</c>).</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Engine">
+            <summary>The game engine's name (<c>unity</c>). Empty when unknown, and then not sent.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.EngineVersion">
+            <summary>The engine's version. Empty when unknown, and then not sent.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.SessionNum">
+            <summary>
+            The install's number of the session the event belongs to, from 1, in full mode. 0 in anonymous
+            mode, and then not sent.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Props">
+            <summary>Custom properties, already checked by <see cref="T:HintDotSdk.Core.EventRules"/>. May be empty, never null.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Stack">
+            <summary>
+            The stack trace of an <c>error</c> or <c>crash</c> event, at most <see cref="F:HintDotSdk.Core.EventRules.MaxStackLength"/>
+            characters. <c>null</c> or empty for every other event, and then not sent.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Frames">
+            <summary>
+            The frames of an <c>error</c> event's stack (<see cref="T:HintDotSdk.Core.StackParser"/>), which the server groups
+            it by. <c>null</c> or empty for every other event, and then not sent.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Log">
+            <summary>
+            The log lines a <c>crash</c> event's run wrote before it crashed, at most
+            <see cref="F:HintDotSdk.Core.CrashLog.MaxLogLength"/> characters. <c>null</c> or empty otherwise, and then not sent.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotEvent.ToJson">
+            <summary>The event as one line of JSON, without a line break.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotEvent.Iso(System.DateTime)">
+            <summary>A UTC time as the server reads it: ISO-8601 with milliseconds and <c>Z</c>.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.IClock">
+            <summary>
+            The device clock. Injected so that sessions, backoff and queue ages can be tested without
+            waiting.
+            </summary>
+        </member>
+        <member name="P:HintDotSdk.Core.IClock.UtcNow">
+            <summary>The current device time, UTC. May be wrong or jump: the server corrects it.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.SystemClock">
+            <summary>The real device clock.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SystemClock.Instance">
+            <summary>The single instance. The class has no state.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.SystemClock.UtcNow">
+            <inheritdoc />
+        </member>
+        <member name="T:HintDotSdk.Core.ILog">
+            <summary>
+            Where the SDK reports what it drops or refuses. The Unity layer routes it to the console.
+            Implementations must accept calls from any thread.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ILog.Warn(System.String)">
+            <summary>Something the developer should fix: an invalid event, a rejected key.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.NullLog">
+            <summary>Discards everything.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.NullLog.Instance">
+            <summary>The single instance. The class has no state.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.NullLog.Warn(System.String)">
+            <inheritdoc />
+        </member>
+        <member name="T:HintDotSdk.Core.ITransport">
+            <summary>
+            Sends one HTTP request. The Unity layer implements it with <c>UnityWebRequest</c>. Tests with
+            a fake.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ITransport.Post(System.String,System.String,System.Action{HintDotSdk.Core.HttpResult})">
+            <summary>
+            POSTs <paramref name="json"/> as <c>application/json</c> to <paramref name="url"/> and
+            calls <paramref name="done"/> exactly once, from any thread and possibly before returning.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HttpResult">
+            <summary>What a request ended with.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HttpResult.Status">
+            <summary>The HTTP status. 0 when no answer came (no network, DNS, timeout, refused).</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HttpResult.RetryAfter">
+            <summary>The server's <c>Retry-After</c>, when it sent one in seconds.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HttpResult.Body">
+            <summary>
+            The answer's body as text, or <c>null</c> when there was none or the transport did not
+            read it. Only the events the server refused are read from it.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HttpResult.#ctor(System.Int32,System.Nullable{System.TimeSpan},System.String)">
+            <summary>A result with <paramref name="status"/>, an optional <c>Retry-After</c> and body.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.JsonReader">
+            <summary>
+            Parses JSON text into plain values: <see cref="T:System.Collections.Generic.Dictionary`2"/> of string to object,
+            <see cref="T:System.Collections.Generic.List`1"/> of object, <see cref="T:System.String"/>, <see cref="T:System.Int64"/> for integers that
+            fit, <see cref="T:System.Double"/> for other numbers, <see cref="T:System.Boolean"/> and <c>null</c>.
+            </summary>
+            <remarks>Used for the SDK's own files, which it wrote itself. Thread-safe: no shared state.</remarks>
+        </member>
+        <member name="M:HintDotSdk.Core.JsonReader.Parse(System.String)">
+            <summary>Parses one JSON value that fills the whole text, whitespace aside.</summary>
+            <exception cref="T:System.FormatException">the text is not exactly one valid JSON value</exception>
+        </member>
+        <member name="M:HintDotSdk.Core.JsonReader.TryParseObject(System.String)">
+            <summary>
+            The text as a JSON object, or <c>null</c> when it is not one: a torn line, another kind of
+            value, or not JSON at all.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.JsonWriter">
+            <summary>
+            Writes values as compact JSON. Unity's <c>JsonUtility</c> cannot write dictionaries, and the
+            SDK takes no third-party dependency.
+            </summary>
+            <remarks>
+            Strings, booleans, numbers, <c>null</c>, <see cref="T:System.Collections.IDictionary"/> (keys written as text) and
+            other <see cref="T:System.Collections.IEnumerable"/> values are written as JSON. NaN and infinities as <c>null</c>.
+            Any other object as its invariant-culture text. Thread-safe: no shared state.
+            </remarks>
+        </member>
+        <member name="M:HintDotSdk.Core.JsonWriter.Write(System.Object)">
+            <summary>The value as one line of JSON.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.JsonWriter.Append(System.Text.StringBuilder,System.Object)">
+            <summary>Appends the value as JSON to <paramref name="text"/>.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.JsonWriter.AppendString(System.Text.StringBuilder,System.String)">
+            <summary>Appends <paramref name="value"/> as a quoted, escaped JSON string.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.CrashInfo">
+            <summary>What a Windows minidump says about the crash it was written for.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.CrashInfo.At">
+            <summary>When the dump was written, UTC, to the second.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.CrashInfo.Code">
+            <summary>The exception code, e.g. <c>0xC0000005</c> for an access violation.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.CrashInfo.Module">
+            <summary>
+            The file name of the module the faulting instruction belongs to (<c>d3d11.dll</c>), without its
+            folder. <c>null</c> when no listed module holds the address.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.CrashInfo.Offset">
+            <summary>The faulting instruction's offset in <see cref="F:HintDotSdk.Core.CrashInfo.Module"/>. The absolute address when the module is unknown.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.CrashInfo.Access">
+            <summary>
+            For an access violation, what the instruction tried: <c>read</c>, <c>write</c> or <c>execute</c>.
+            Otherwise <c>null</c>.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.CrashInfo.Target">
+            <summary>For an access violation, the address it could not access. Otherwise <c>null</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.CrashInfo.Folder">
+            <summary>The crash report's folder, which holds the dump and the crashed run's <c>Player.log</c>. <c>null</c> when not known.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.Minidump">
+            <summary>
+            Reads the exception and the module list of a Windows minidump (<c>MINIDUMP_HEADER</c>,
+            <c>MINIDUMP_EXCEPTION_STREAM</c>, <c>MINIDUMP_MODULE_LIST</c>, documented in Microsoft's
+            <c>minidumpapiset.h</c> reference). Only those few structures are read, not the whole file.
+            </summary>
+            <remarks>Thread-safe: no shared state.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.Minidump.AccessViolation">
+            <summary>The access violation code: its parameters say what was accessed and how.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.Minidump.TryRead(System.String)">
+            <summary>
+            Reads the crash from the dump at <paramref name="path"/>. Returns <c>null</c> for a file that is
+            not a minidump, is cut short or has no exception. Never throws for I/O.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.QueueWriter">
+            <summary>
+            Writes an <see cref="T:HintDotSdk.Core.EventQueue"/>'s buffered events to disk on a thread of its own, so that
+            <c>Track</c> on the main thread never waits for the disk.
+            </summary>
+            <remarks>
+            Wakes when signalled and at least once a second. A crash loses at most what was buffered since
+            the last write. Thread-safe.
+            </remarks>
+        </member>
+        <member name="M:HintDotSdk.Core.QueueWriter.#ctor(HintDotSdk.Core.EventQueue)">
+            <summary>Starts the writer thread for <paramref name="queue"/>.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.QueueWriter.Signal">
+            <summary>Asks for a write soon. Never blocks.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.QueueWriter.Dispose">
+            <summary>Stops the thread and writes what is left on the calling thread. Idempotent.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HintDotConsent">
+            <summary>The player's answer to the developer's consent dialog.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConsent.Unknown">
+            <summary>Not asked yet, or not answered.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConsent.Granted">
+            <summary>The player agreed.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConsent.Denied">
+            <summary>The player refused or withdrew: collecting goes on without an identifier.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.SessionSnapshot">
+            <summary>A session as last saved: what recovery needs when the game was killed.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.Id">
+            <summary>The session id (UUID v7).</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.StartedAt">
+            <summary>When it started, device time UTC.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.LastActivity">
+            <summary>The last moment the game was in the foreground, device time UTC.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.EngagedMs">
+            <summary>Milliseconds the game was active (focused and not paused) so far.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.NextSeq">
+            <summary>The <c>seq</c> of the session's next event.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.StalledSince">
+            <summary>
+            Set while the main thread is frozen (<see cref="T:HintDotSdk.Core.HangWatch"/>): the last tick before the freeze,
+            device time UTC. <c>null</c> otherwise.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.SdkState">
+            <summary>What the SDK keeps between launches in <c>state.json</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.Consent">
+            <summary>The player's consent answer. Stored even when it is "no", so the next launch stays anonymous.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.InstallId">
+            <summary>The install id, full mode after consent only. Otherwise <c>null</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.AnonId">
+            <summary>
+            The random id anonymous events carry instead of an install id (<c>anon_id</c>), so the server tells
+            devices apart without their IP. Replaced at the start of each UTC week, deleted by a "yes" in full
+            mode, a withdrawal and an opt-out. <c>null</c> until the first anonymous event.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.AnonWeek">
+            <summary>The Monday (UTC, <c>yyyy-MM-dd</c>) of the week <see cref="F:HintDotSdk.Core.SdkState.AnonId"/> was made for. <c>null</c> with it.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.FirstLaunchSent">
+            <summary>True once <c>first_launch</c> was queued for this install.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.Version">
+            <summary>The game version of the last session. <c>null</c> before the first one.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.Build">
+            <summary>The build id of the last session. <c>null</c> before the first one.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.SessionCount">
+            <summary>Sessions of this install id, counting the one consent was given in. 0 without an id.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.OptedOut">
+            <summary>
+            True while the player has opted out of all collection, the anonymous kind included. Stored, so
+            later launches stay silent.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.Session">
+            <summary>The open session, or <c>null</c> when the last one ended properly.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.SendAction">
+            <summary>What to do with a batch after a send attempt.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendAction.Delete">
+            <summary>Stored or a known repeat: delete the file, send the next one.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendAction.Drop">
+            <summary>Rejected for good: delete the file without retrying, and say why.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendAction.Split">
+            <summary>Too large: split the file in two and send the halves.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendAction.Stop">
+            <summary>The key is unknown or was replaced: keep the queue, send nothing until the next launch.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendAction.Retry">
+            <summary>Not received: keep the file and try it again after <see cref="F:HintDotSdk.Core.SendDecision.Delay"/>.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.SendDecision">
+            <summary>A <see cref="T:HintDotSdk.Core.SendAction"/> and, for <see cref="F:HintDotSdk.Core.SendAction.Retry"/>, how long to wait.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendDecision.Action">
+            <summary>What to do.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendDecision.Delay">
+            <summary>The wait before the next attempt. Zero for every action but <see cref="F:HintDotSdk.Core.SendAction.Retry"/>.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.SendDecision.#ctor(HintDotSdk.Core.SendAction,System.TimeSpan)">
+            <summary>A decision to <paramref name="action"/>, waiting <paramref name="delay"/> first.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.SendPolicy">
+            <summary>
+            The answer to a send attempt, by status code (modelled on
+            PostHog's Unity SDK, with Mixpanel-like minute-scale backoff because an offline PC game stays
+            offline for hours).
+            </summary>
+            <remarks>Pure: the random source is passed in. Thread-safe when <c>random</c> is not shared.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.SendPolicy.FirstBackoff">
+            <summary>The wait after the first failure.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendPolicy.MaxBackoff">
+            <summary>The longest wait between attempts.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.SendPolicy.Decide(HintDotSdk.Core.HttpResult,System.Int32,System.Random)">
+            <summary>
+            Decides by <paramref name="result"/>: 2xx delete. 401 stop. 413 split. 0, 408, 429 and 5xx
+            retry. Any other status drop.
+            </summary>
+            <param name="result">the attempt's outcome</param>
+            <param name="failures">failed attempts in a row, this one included, from 1</param>
+            <param name="random">the jitter source</param>
+        </member>
+        <member name="M:HintDotSdk.Core.SendPolicy.Backoff(System.Int32,System.Random)">
+            <summary>
+            30 s after the first failure, doubling to at most 15 minutes, then spread by ±20 % so that
+            players who lost the connection together do not come back together. Never above the cap.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.SessionTracker">
+            <summary>
+            The timing of one play session on a desktop: engaged time, the 30-minute inactivity
+            timeout and the numbering of events. Knows nothing of events
+            or files. <see cref="T:HintDotSdk.Core.HintDotClient"/> turns its transitions into <c>session_start</c> and
+            <c>session_end</c>.
+            </summary>
+            <remarks>
+            The game is active while it has focus and is not paused. Only active time counts as engaged
+            time. A gap of <see cref="F:HintDotSdk.Core.SessionTracker.Timeout"/> or more between two calls while active (the process was
+            frozen: the laptop slept) counts as inactivity from the last call. Not thread-safe:
+            <see cref="T:HintDotSdk.Core.HintDotClient"/> calls it under its own lock.
+            </remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionTracker.Timeout">
+            <summary>Inactive this long, the session is over (PostHog's inactivity timeout).</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.SessionTracker.Current">
+            <summary>The open session as it stands, or <c>null</c> when none is open.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.SessionTracker.Active">
+            <summary>True while the game has focus and is not paused.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.SessionTracker.Begin(System.String,System.DateTime)">
+            <summary>Opens a session at <paramref name="now"/>. The previous one, if any, is forgotten.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.SessionTracker.NextSeq">
+            <summary>The <c>seq</c> for the next event of the open session.</summary>
+            <exception cref="T:System.InvalidOperationException">no session is open</exception>
+        </member>
+        <member name="M:HintDotSdk.Core.SessionTracker.Advance(System.DateTime)">
+            <summary>
+            Counts the time up to <paramref name="now"/>. Returns the moment the open session went
+            inactive when it has been inactive for <see cref="F:HintDotSdk.Core.SessionTracker.Timeout"/> by now, else <c>null</c>.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.SessionTracker.SetFocus(System.Boolean,System.DateTime)">
+            <summary>
+            Applies a focus change at <paramref name="now"/>. Returns as <see cref="M:HintDotSdk.Core.SessionTracker.Advance(System.DateTime)"/> does, for
+            the time before the change.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.SessionTracker.SetPause(System.Boolean,System.DateTime)">
+            <summary>
+            Applies a pause change at <paramref name="now"/>. Returns as <see cref="M:HintDotSdk.Core.SessionTracker.Advance(System.DateTime)"/> does, for
+            the time before the change.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.SessionTracker.Resume(System.DateTime)">
+            <summary>
+            Marks the game focused and not paused at <paramref name="now"/>, whatever the engine last
+            reported: the engine may report a focus loss and never the return (seen in the Unity Editor,
+            2026-11-22). Returns as <see cref="M:HintDotSdk.Core.SessionTracker.Advance(System.DateTime)"/> does, for the time before the change.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.SessionTracker.End">
+            <summary>Closes the open session and returns its final numbers. <c>null</c> when none was open.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.StackFrame">
+            <summary>
+            One frame of an error's stack, as sent in the event's <c>frames</c>: the format every SDK sends, whatever its language.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.StackFrame.Function">
+            <summary>The method as C# names it, qualified by its class: <c>Game.Inventory.Equip</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.StackFrame.File">
+            <summary>The source file's name without its folder. <c>null</c> when the stack has none.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.StackFrame.Line">
+            <summary>The line, from 1. 0 when the stack has none, and then not sent.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.StackFrame.InApp">
+            <summary>True for the game's own code, false for the engine's and the runtime's.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.StackFrame.ToJson">
+            <summary>The frame as the JSON object the server reads.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.StackParser">
+            <summary>
+            Reads a C# stack trace into <see cref="T:HintDotSdk.Core.StackFrame"/>s, crash site first. Understands Unity's
+            <c>Class.Method (Args) (at File:Line)</c> and <c>Class:Method (Args)</c> and .NET's
+            <c>at Class.Method(Args) in File:line N</c>. A frame of <c>UnityEngine.</c>,
+            <c>UnityEditor.</c>, <c>Unity.</c>, <c>System.</c>, <c>Mono.</c> or <c>Microsoft.</c> is not
+            in-app. Any other is the game's.
+            </summary>
+            <remarks>Stateless and thread-safe.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.StackParser.MaxFrames">
+            <summary>Frames read from one stack. The rest of a deeper one is left out.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.StackParser.Parse(System.String)">
+            <summary>
+            The frames of <paramref name="stack"/>, at most <see cref="F:HintDotSdk.Core.StackParser.MaxFrames"/>. Empty, never null, for a
+            null or empty stack. A function is cut to <see cref="F:HintDotSdk.Core.EventRules.MaxValueLength"/> characters.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.StateStore">
+            <summary>
+            Reads and writes <see cref="T:HintDotSdk.Core.SdkState"/> as <c>state.json</c>. The write goes to a temporary
+            file that then replaces the old one, so a crash mid-write leaves the previous state.
+            </summary>
+            <remarks>Not thread-safe: <see cref="T:HintDotSdk.Core.HintDotClient"/> calls it under its own lock.</remarks>
+        </member>
+        <member name="M:HintDotSdk.Core.StateStore.#ctor(System.String,HintDotSdk.Core.ILog)">
+            <param name="directory">the SDK's folder for this app key. Created on the first save</param>
+            <param name="log">told about an unreadable or unwritable state file</param>
+        </member>
+        <member name="M:HintDotSdk.Core.StateStore.Load">
+            <summary>
+            The stored state. A fresh one (consent unknown, no install id) when there is no file or it
+            cannot be read.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.StateStore.Save(HintDotSdk.Core.SdkState)">
+            <summary>Writes <paramref name="state"/>. An I/O error is logged, not thrown: analytics never breaks the game.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.UuidV7">
+            <summary>
+            Time-ordered UUIDs (RFC 9562, version 7): the first 48 bits are Unix milliseconds, the rest
+            random. Their text sorts by time, which orders the queue folder by age.
+            </summary>
+            <remarks>Thread-safe.</remarks>
+        </member>
+        <member name="M:HintDotSdk.Core.UuidV7.New(System.DateTime)">
+            <summary>
+            A new UUID for <paramref name="utcNow"/>, in the lowercase 8-4-4-4-12 form. Two made in the
+            same millisecond, or across a clock stepping back, are not ordered between themselves.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.UuidV7.TimeOf(System.String)">
+            <summary>
+            The UTC time a version 7 UUID was made at, read from its first 48 bits. <c>null</c> when
+            the text does not start like one.
+            </summary>
+        </member>
+    </members>
+</doc>

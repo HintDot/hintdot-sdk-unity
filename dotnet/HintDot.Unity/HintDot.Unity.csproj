@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A compile check of the Unity layer (com.hintdot.unity/Runtime/Unity) and the sample outside the Editor,
+    against the engine assemblies of the installed Unity, with the language rules Unity applies. It
+    builds nothing that ships: Unity compiles the package itself. Another install:
+    dotnet build -p:UnityEditorDir="<...>\Editor"
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>HintDot.Unity</AssemblyName>
+    <RootNamespace>HintDotSdk</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UnityEditorDir Condition="'$(UnityEditorDir)' == ''">C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor</UnityEditorDir>
+    <UnityEngineDir>$(UnityEditorDir)\Data\Managed\UnityEngine</UnityEngineDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../com.hintdot.unity/Runtime/Unity/**/*.cs" />
+    <Compile Include="../../com.hintdot.unity/Samples~/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The core as the package ships it: the precompiled DLL from HintDot/hintdot-sdk-csharp. -->
+    <Reference Include="../../com.hintdot.unity/Runtime/Plugins/HintDot.Core.dll" Private="false" />
+    <!-- Every engine module, as Unity references them all: attributes cross modules (ScriptingModule). -->
+    <Reference Include="$(UnityEngineDir)\UnityEngine.*Module.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

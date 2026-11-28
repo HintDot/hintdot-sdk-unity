@@ -1,0 +1,16 @@
+{
+  "name": "HintDot.Samples.Basic",
+  "rootNamespace": "HintDotSdk.Samples",
+  "references": [
+    "HintDot.Unity"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

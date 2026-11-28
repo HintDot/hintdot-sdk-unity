@@ -1,0 +1,3 @@
+# The core assembly ships prebuilt (scripts/update-core.ps1).
+*.dll binary
+*.pdb binary

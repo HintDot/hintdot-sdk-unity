@@ -1,0 +1,12 @@
+# Build output of the compile check
+bin/
+obj/
+TestResults/
+
+# IDE / OS
+.idea/
+.vs/
+.vscode/
+*.user
+.DS_Store
+Thumbs.db
