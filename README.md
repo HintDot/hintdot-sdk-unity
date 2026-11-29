@@ -17,10 +17,10 @@ crashes and hardware, queued on disk for offline play. Unity 6.6 or later.
 Package Manager → **+** → **Install package from git URL**:
 
 ```
-https://github.com/HintDot/hintdot-sdk-unity.git?path=com.hintdot.unity#v0.4.0
+https://github.com/HintDot/hintdot-sdk-unity.git?path=com.hintdot.unity#v0.1.0
 ```
 
-Drop `#v0.4.0` to follow `main`. A tag keeps the version fixed until you change it.
+Drop `#v0.1.0` to follow `main`. A tag keeps the version fixed until you change it.
 
 ## Set up
 
@@ -39,7 +39,7 @@ using HintDotSdk;
 HintDot.LevelStart("cave");
 HintDot.LevelComplete("cave", timeSec: 312);
 HintDot.Track("item_bought", new Dictionary<string, object> { ["item"] = "sword", ["price"] = 120 });
-HintDot.SetConsent(true);   // full mode: anonymous before this, an install id after
+HintDot.SetConsent(true);   // full mode: nothing sent before this, an install id after
 HintDot.SetOptOut(true);    // "do not count me" in the settings: nothing is sent at all
 ```
 
@@ -51,7 +51,8 @@ prefix. **Window → Package Manager → HintDot → Samples** has a menu with a
 - `com.hintdot.unity/Runtime/Unity`: the Unity layer.
 - `com.hintdot.unity/Runtime/Plugins/HintDot.Core.dll`: the engine-free core, built from
   [HintDot/hintdot-sdk-csharp](https://github.com/HintDot/hintdot-sdk-csharp), with its XML docs and
-  PDB. `scripts/update-core.ps1` rebuilds it from a checkout of that repository next to this one.
+  PDB. `scripts/update-core.ps1 -Ref <tag>` rebuilds it from a release tag of that repository, cloned
+  from GitHub, and checks the PDB against the tagged sources.
 - `com.hintdot.unity/Tests/Runtime`: play-mode tests. They run in the Test Runner of a project that
   lists the package in `"testables"`.
 - `dotnet/HintDot.Unity`: a compile check of the Unity layer outside the Editor, against the installed

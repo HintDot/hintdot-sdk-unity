@@ -1,3 +1,6 @@
+# LF everywhere, on every machine.
+* text=auto eol=lf
+
 # The core assembly ships prebuilt (scripts/update-core.ps1).
 *.dll binary
 *.pdb binary
