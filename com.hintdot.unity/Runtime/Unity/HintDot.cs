@@ -18,7 +18,7 @@ namespace HintDotSdk
     public static class HintDot
     {
         /// <summary>The package version, sent as <c>unity/&lt;version&gt;</c>. Matches <c>package.json</c>.</summary>
-        public const string Version = "0.4.0";
+        public const string Version = "0.1.0";
 
         private static readonly object Gate = new object();
         private static readonly PendingCalls Pending = new PendingCalls();
@@ -216,10 +216,11 @@ namespace HintDotSdk
         }
 
         /// <summary>
-        /// Records the player's answer from the game's consent dialog. Collecting runs either way,
-        /// anonymously until a <c>true</c>. In full mode <c>true</c> adds an install id and
-        /// <c>first_launch</c>. <c>false</c> deletes the install id with the events queued under it,
-        /// and later launches stay anonymous until <c>true</c>.
+        /// Records the player's answer from the game's consent dialog. It is stored, so later launches keep it.
+        /// In full mode the events before the answer are held in memory only: <c>true</c> sends them under a new
+        /// install id with <c>first_launch</c> and collects from then on, <c>false</c> drops them (or the install id
+        /// and its queue after an earlier <c>true</c>) and stops collecting. In anonymous mode the answer changes
+        /// nothing sent.
         /// </summary>
         public static void SetConsent(bool granted)
         {
@@ -244,8 +245,9 @@ namespace HintDotSdk
         /// <summary>
         /// The player's "do not count me", for the game's settings or privacy screen. <c>true</c> deletes
         /// everything queued and stored about the player and sends nothing, also on later launches.
-        /// Consent answers are ignored meanwhile. <c>false</c> starts again anonymously, with no consent
-        /// answer.
+        /// Consent answers are ignored meanwhile. <c>false</c> starts again as on a first launch, with no consent
+        /// answer. Meant for anonymous mode: in full mode <see cref="SetConsent"/> with <c>false</c> already stops
+        /// collecting.
         /// </summary>
         public static void SetOptOut(bool optedOut)
         {

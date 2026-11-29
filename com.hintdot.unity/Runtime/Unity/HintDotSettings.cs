@@ -32,10 +32,13 @@ namespace HintDotSdk
         public string Endpoint = string.Empty;
 
         /// <summary>
-        /// Both modes collect from the start without an identifier. <see cref="HintDotMode.Full"/> adds an
-        /// install id after <see cref="HintDot.SetConsent"/> with <c>true</c>. <see cref="HintDotMode.Anonymous"/> never does.
+        /// <see cref="HintDotMode.Full"/> waits for <see cref="HintDot.SetConsent"/>: nothing is sent before the answer,
+        /// everything with an install id after a <c>true</c>, nothing after a <c>false</c>.
+        /// <see cref="HintDotMode.Anonymous"/> collects from the start without an identifier, for every player: it is
+        /// the developer's choice for the whole game, never a fallback after a player's "no".
         /// </summary>
-        [Tooltip("Full: anonymous until the player's consent, an install id after it. Anonymous: never an identifier.")]
+        [Tooltip("Full: nothing until the player's consent, an install id after a yes, nothing after a no. " +
+                 "Anonymous: every player from the start, never an identifier.")]
         public HintDotMode Mode = HintDotMode.Full;
 
         /// <summary>Whether unhandled exceptions become <c>error</c> events.</summary>

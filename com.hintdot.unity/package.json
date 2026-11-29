@@ -1,6 +1,6 @@
 {
   "name": "com.hintdot.unity",
-  "version": "0.4.0",
+  "version": "0.1.0",
   "displayName": "HintDot",
   "description": "Event analytics for PC games: sessions, levels, errors and hardware, queued on disk for offline play.",
   "unity": "6000.6",

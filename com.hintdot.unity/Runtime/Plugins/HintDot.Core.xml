@@ -175,8 +175,14 @@
             <para>
             <see cref="M:HintDotSdk.Core.EventQueue.Append(System.String,System.Boolean)"/> only buffers in memory and is cheap on any thread. <see cref="M:HintDotSdk.Core.EventQueue.Persist"/>
             writes the buffer, and every other operation persists first. A line torn by a crash is skipped
-            on read. The folder is capped by <see cref="F:HintDotSdk.Core.EventQueue.MaxAge"/> and by a size, the oldest files dropped
-            first. Nothing is written to disk before the first event, so an empty queue leaves no folder.
+            on read. The folder is capped by <see cref="F:HintDotSdk.Core.EventQueue.MaxAge"/> and by a size, the oldest files losing their
+            events first, all but the essential ones (<see cref="M:HintDotSdk.Core.EventQueue.IsEssential(System.String)"/>). Nothing is written to disk before the first event, so an empty queue leaves no folder.
+            </para>
+            <para>
+            A file that cannot be deleted stays on disk and in the queue's view of it, so a reopened queue
+            sees what this one saw. A batch the queue is done with (sent, dropped) is never returned again:
+            a <c>.done</c> marker beside it says so after a restart, and the deletion is retried later. A copy
+            (a kept batch, a split half) whose original is still on disk is never sent: the original is.
             </para>
             <para>Thread-safe: every member takes one lock.</para>
             </remarks>
@@ -196,14 +202,22 @@
             <param name="log">told about dropped files and torn lines</param>
             <param name="maxBytes">the size cap. <see cref="F:HintDotSdk.Core.EventQueue.DefaultMaxBytes"/> outside tests</param>
         </member>
+        <member name="M:HintDotSdk.Core.EventQueue.IsEssential(System.String)">
+            <summary>
+            True for the events the size cap never drops (<c>session_start</c>, <c>session_end</c>,
+            <c>crash</c>): retention, session length and crashes are built from them, and they are a few
+            small lines a session.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.EventQueue.Append(System.String,System.Boolean)">
             <summary>
             Queues one event line. When the folder would grow past the size cap, the oldest sealed
-            files are dropped first, unless <paramref name="essential"/>: <c>session_start</c> and
-            <c>session_end</c>, which retention and session length are built from, never cause a drop.
+            batches lose their other events first, keeping the essential ones (<see cref="M:HintDotSdk.Core.EventQueue.IsEssential(System.String)"/>).
+            An essential event never makes room. Either is always queued: past the cap when only essential
+            events and the batch being filled are left.
             </summary>
             <param name="json">one JSON object without line breaks (<see cref="M:HintDotSdk.Core.HintDotEvent.ToJson"/>)</param>
-            <param name="essential">true for session events</param>
+            <param name="essential">the event is essential (<see cref="M:HintDotSdk.Core.EventQueue.IsEssential(System.String)"/> of its name)</param>
         </member>
         <member name="M:HintDotSdk.Core.EventQueue.Persist">
             <summary>
@@ -218,27 +232,54 @@
             <summary>
             The oldest sealed batch, or <c>null</c> when none waits. Files past <see cref="F:HintDotSdk.Core.EventQueue.MaxAge"/> and
             files with no readable line are deleted on the way. Torn lines are left out of
-            <see cref="F:HintDotSdk.Core.QueuedFile.Lines"/>.
+            <see cref="F:HintDotSdk.Core.QueuedFile.Lines"/>. Also <c>null</c>, keeping the file, when the oldest one cannot
+            be read: the next attempt tries it again. Files the queue is done with but could not delete
+            are deleted on the way when they can be.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.EventQueue.Delete(HintDotSdk.Core.QueuedFile)">
-            <summary>Deletes a sent or rejected batch. A batch already gone is ignored.</summary>
+            <summary>
+            Deletes a sent or rejected batch. A batch already gone is ignored. A batch that cannot be
+            deleted is never returned again, also after a restart unless its marker cannot be written
+            either. Its deletion is retried by <see cref="M:HintDotSdk.Core.EventQueue.Oldest"/>.
+            </summary>
         </member>
         <member name="M:HintDotSdk.Core.EventQueue.Split(HintDotSdk.Core.QueuedFile)">
             <summary>
             Replaces a batch the server found too large with its two halves, in the same place of the
             order.
             </summary>
-            <returns><c>false</c>, leaving the file as it is, when it holds a single event</returns>
+            <returns>
+            <see cref="F:HintDotSdk.Core.SplitOutcome.SingleEvent"/>, leaving the file as it is, when it holds a single event.
+            <see cref="F:HintDotSdk.Core.SplitOutcome.Failed"/>, leaving the file as it is and no half to be sent beside it,
+            when a half could not be written or the file could not be deleted
+            </returns>
         </member>
         <member name="M:HintDotSdk.Core.EventQueue.Clear">
-            <summary>Deletes every queued event, buffered or on disk: the player said no.</summary>
+            <summary>
+            Deletes every queued event, buffered or on disk: the player said no. A file that cannot be
+            deleted is never sent: a batch is marked done, the batch being filled is emptied.
+            </summary>
         </member>
         <member name="M:HintDotSdk.Core.EventQueue.HasSealed">
-            <summary>True when a sealed batch waits. Does not read the files.</summary>
+            <summary>True when a sealed batch waits to be sent. Does not read the files.</summary>
         </member>
         <member name="M:HintDotSdk.Core.EventQueue.Count">
-            <summary>The number of events queued, buffered ones included. Reads the folder.</summary>
+            <summary>
+            The number of events queued to be sent, buffered ones included. Reads the folder.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.SplitOutcome">
+            <summary>What <see cref="M:HintDotSdk.Core.EventQueue.Split(HintDotSdk.Core.QueuedFile)"/> did with a batch.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SplitOutcome.Split">
+            <summary>The batch was replaced with its two halves.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SplitOutcome.SingleEvent">
+            <summary>The batch holds one event and cannot be split. It was left as it is.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SplitOutcome.Failed">
+            <summary>A half could not be written. The batch was left as it is, with no half beside it.</summary>
         </member>
         <member name="T:HintDotSdk.Core.QueuedFile">
             <summary>A sealed batch read for sending.</summary>
@@ -334,10 +375,11 @@
             <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> or after <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> are ignored.
             </para>
             <para>
-            Both modes collect from <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> without an identifier.
-            In full mode <see cref="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)"/> with <c>true</c> adds an install id from then on, and
-            <c>false</c> drops it with every event queued under it. Collecting goes on anonymously.
-            <see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/> with <c>true</c> stops all collection, the anonymous kind included.
+            Full mode waits for the player's answer: until <see cref="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)"/> the events are held in memory only,
+            nothing is written to disk or sent. <c>true</c> sends what was held under a new install id and collects from
+            then on. <c>false</c> drops what was held, or the id and its queue after an earlier <c>true</c>, and stops
+            collecting. Anonymous mode collects from <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> without an identifier, whatever the answer.
+            <see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/> with <c>true</c> stops all collection in either mode.
             </para>
             <para>Never throws for bad input or I/O: problems go to <see cref="F:HintDotSdk.Core.HintDotHost.Log"/>. Thread-safe.</para>
             </remarks>
@@ -371,6 +413,14 @@
             The name of the event a native crash is reported with on the next launch: <c>code</c>,
             <c>module</c>, <c>offset</c> and, for an access violation, <c>access</c> and <c>address</c>, with
             the crashed run's stack and last log lines.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.MaxHeld">
+            <summary>
+            The most events full mode holds in memory while it waits for the player's answer. Later ones are dropped
+            with one warning, except <c>session_start</c>, <c>session_end</c> and <c>crash</c>: without them a "yes"
+            would send sessions with no start or end and number them wrong. At one <c>heartbeat</c> a
+            <see cref="F:HintDotSdk.Core.HintDotClient.HeartbeatInterval"/> that is hours of play.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.#ctor(HintDotSdk.Core.HintDotConfig,HintDotSdk.Core.HintDotHost)">
@@ -428,22 +478,24 @@
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)">
             <summary>
-            Records the player's answer. It is stored, so later launches keep it. In full mode <c>true</c>
-            gives the install a new id and <c>first_launch</c>, and the open session goes on under it.
-            <c>false</c> after a <c>true</c> deletes the id, every queued event and the open session, and
-            starts a new anonymous one. In anonymous mode the answer changes nothing sent. Repeating the
-            current answer does nothing, and so does any answer while the player has opted out
-            (<see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/>).
+            Records the player's answer. It is stored, so later launches keep it. In full mode <c>true</c> gives the
+            install a new id: the events held since launch are queued under it, the open session goes on, and
+            <c>first_launch</c> follows. After an earlier <c>false</c> it starts a new session as a new install.
+            <c>false</c> drops the held events, or the id with every queued event and the open session after an
+            earlier <c>true</c>, sends nothing (no <c>session_end</c>) and stops collecting, on later launches too.
+            In anonymous mode the answer is stored and changes nothing sent. Repeating the current answer does
+            nothing, and so does any answer while the player has opted out (<see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/>).
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)">
             <summary>
             The player's "do not count me", for a game's settings or privacy screen rather than the consent
-            dialog: the objection the consent-free anonymous collection must allow.
-            <c>true</c> deletes the queue, the install id, the consent answer and the open session without
-            sending a <c>session_end</c>, and stops all collection, on later launches too. <c>false</c>
-            starts again anonymously with a new session, as on a first launch with no answer. Repeating the
-            current choice does nothing.
+            dialog: the objection anonymous mode must allow. In full mode a <c>false</c> answer to
+            <see cref="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)"/> already stops collecting.
+            <c>true</c> deletes the held events, the queue, the install id, the consent answer and the open session
+            without sending a <c>session_end</c>, and stops all collection, on later launches too. <c>false</c>
+            starts again with a new session, as on a first launch with no answer. Repeating the current choice does
+            nothing.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.Tick">
@@ -483,14 +535,15 @@
         </member>
         <member name="F:HintDotSdk.Core.HintDotMode.Full">
             <summary>
-            Anonymous from the start, as <see cref="F:HintDotSdk.Core.HintDotMode.Anonymous"/>. An install id once the player agrees
-            (retention and returning players), dropped again when they withdraw.
+            Waits for the player's answer: nothing is stored or sent before it. An install id once the player
+            agrees (retention and returning players). Nothing at all after a refusal or a withdrawal.
             </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotMode.Anonymous">
             <summary>
             Never an identifier on the device, whatever the player answers: the server counts players
-            by a salted hash. No retention.
+            by a salted hash. No retention. Every player from the start: the developer's choice for the whole
+            game, which needs a consent-free legal basis, never a fallback after a player's refusal.
             </summary>
         </member>
         <member name="T:HintDotSdk.Core.HintDotConfig">
@@ -833,13 +886,13 @@
             <summary>The player's answer to the developer's consent dialog.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotConsent.Unknown">
-            <summary>Not asked yet, or not answered.</summary>
+            <summary>Not asked yet, or not answered: full mode holds the events in memory until the answer.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotConsent.Granted">
             <summary>The player agreed.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotConsent.Denied">
-            <summary>The player refused or withdrew: collecting goes on without an identifier.</summary>
+            <summary>The player refused or withdrew: full mode collects nothing, anonymous mode goes on as before.</summary>
         </member>
         <member name="T:HintDotSdk.Core.SessionSnapshot">
             <summary>A session as last saved: what recovery needs when the game was killed.</summary>
@@ -869,7 +922,7 @@
             <summary>What the SDK keeps between launches in <c>state.json</c>.</summary>
         </member>
         <member name="F:HintDotSdk.Core.SdkState.Consent">
-            <summary>The player's consent answer. Stored even when it is "no", so the next launch stays anonymous.</summary>
+            <summary>The player's consent answer. Stored even when it is "no", so the next launch keeps it.</summary>
         </member>
         <member name="F:HintDotSdk.Core.SdkState.InstallId">
             <summary>The install id, full mode after consent only. Otherwise <c>null</c>.</summary>
