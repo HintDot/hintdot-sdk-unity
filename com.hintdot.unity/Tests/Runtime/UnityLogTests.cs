@@ -21,5 +21,14 @@ namespace HintDotSdk.Tests
 
             LogAssert.NoUnexpectedReceived();
         }
+
+        /* Scenario D1: the core sends info only with the verbose log on, so the console shows it in any build. */
+        [Test]
+        public void Info_IsWrittenEvenWithWarningsOff()
+        {
+            LogAssert.Expect(LogType.Log, "[HintDot] Queued \"level_start\".");
+
+            new UnityLog(false).Info("Queued \"level_start\".");
+        }
     }
 }

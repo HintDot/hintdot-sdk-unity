@@ -1,7 +1,7 @@
 # HintDot SDK for Unity
 
 [HintDot](https://hintdot.com) analytics for Unity games: sessions, levels, custom events, errors,
-crashes and hardware, queued on disk for offline play. Unity 6.6 or later.
+crashes and hardware, queued on disk for offline play. Unity 2022.3 or later.
 
 ## Platforms
 
@@ -44,7 +44,20 @@ HintDot.SetOptOut(true);    // "do not count me" in the settings: nothing is sen
 ```
 
 These calls may come from any thread and never throw. Problems go to the console with a `[HintDot]`
-prefix. **Window → Package Manager → HintDot → Samples** has a menu with a button per call.
+prefix.
+
+**Window → Package Manager → HintDot → Samples → Basic** imports a ready scene: open `Basic.unity`,
+paste the debug key into `DebugApiKey` of `HintDotSampleSettings` beside it and press Play. Its menu
+has a button per call and starts the SDK from that asset, with the verbose log on. When the game's own
+`Resources/HintDotSettings` has already started the SDK, the menu uses it as it is.
+
+## Debugging
+
+- `VerboseLog` in the settings logs every event queued, held or dropped and every send's outcome to the
+  console, in any build where it is on. Off by default.
+- `HintDot.Status()` returns the events queued and held, the last send's HTTP status and time, the next
+  try during a backoff, and a stop for an unknown key. It reads the queue folder: call it about once a
+  second. The sample menu shows it at the top.
 
 ## Layout
 

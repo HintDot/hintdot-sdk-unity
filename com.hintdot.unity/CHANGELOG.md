@@ -1,8 +1,19 @@
 # Changelog
 
-## 0.1.0
+## 0.1.0-rc.2
 
-First public release, with HintDot.Core 0.1.0.
+Changes since rc.1, with HintDot.Core 0.1.0-rc.2:
+
+- **Unity 2022.3 or later**, was 6.6.
+- **Verbose log:** `VerboseLog` in the settings logs every event queued, held or dropped and every send's
+  outcome to the console, in any build.
+- **`HintDot.Status()`:** the events queued and held, the last send and the next try.
+- **Basic sample:** a ready scene with a button per call and the send status. Paste the debug key into
+  `HintDotSampleSettings` and press Play. The menu scales with the screen height.
+
+## 0.1.0-rc.1
+
+First release candidate, with HintDot.Core 0.1.0-rc.1. Unity 6.6 or later.
 
 - **Sessions** from the game's lifecycle with recovery of a lost end, `heartbeat`, levels and custom
   events.

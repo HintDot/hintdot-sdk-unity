@@ -7,18 +7,72 @@ using UnityEngine;
 namespace HintDotSdk.Samples
 {
     /// <summary>
-    /// A button per SDK call, drawn with IMGUI so the sample needs no scene setup: put it on any
-    /// object in an empty scene, fill a HintDotSettings asset in Resources and press Play.
+    /// A button per SDK call, drawn with IMGUI. The Basic scene holds it with <see cref="settings"/> set to
+    /// HintDotSampleSettings: fill its DebugApiKey and press Play. The lines at the top show what is queued and
+    /// how the last send went.
     /// </summary>
     public sealed class HintDotSampleMenu : MonoBehaviour
     {
+        private const float ReferenceHeight = 720f;
+
+        /*
+         * Started from here, not from Resources: a game that imports the sample may have its own
+         * Resources/HintDotSettings, and two assets of one name there would be loaded in no set order. When the
+         * game's asset already started the SDK, it stays as it is.
+         */
+        [SerializeField]
+        [Tooltip("The settings to start the SDK with when nothing has started it yet. Empty: the menu only calls it.")]
+        private HintDotSettingsAsset settings = null;
+
         private int level = 1;
         private float levelStartedAt;
+        private float statusReadAt = float.MinValue;
+        private HintDotStatus status;
+
+        private void Awake()
+        {
+            if (settings == null || HintDot.IsInitialized)
+            {
+                return;
+            }
+
+            try
+            {
+                HintDot.Init(settings.Settings);
+            }
+            catch (ArgumentException e)
+            {
+                Debug.LogError("[HintDot sample] " + e.Message + " Fill it in " + settings.name + ".", settings);
+            }
+        }
+
+        private void Update()
+        {
+            /* Status reads the queue folder: once a second is enough for a person reading it. */
+            if (Time.unscaledTime - statusReadAt >= 1f)
+            {
+                statusReadAt = Time.unscaledTime;
+                status = HintDot.Status();
+            }
+        }
 
         private void OnGUI()
         {
-            GUILayout.BeginArea(new Rect(16, 16, 280, 500));
+            /*
+             * IMGUI draws in screen pixels: the layout is made for a 720-pixel-high screen and scaled up from
+             * there, so it reads the same at 1080p, 1440p and 4K. Never scaled down below 1.
+             */
+            float scale = Mathf.Max(1f, Screen.height / ReferenceHeight);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            GUILayout.BeginArea(new Rect(16, 16, 360, ReferenceHeight - 32));
             GUILayout.Label("Initialized: " + HintDot.IsInitialized + "   Consent: " + HintDot.Consent);
+            if (!HintDot.IsInitialized)
+            {
+                GUILayout.Label("Not started: fill DebugApiKey in HintDotSampleSettings, see the console.");
+            }
+
+            GUILayout.Label("Queued: " + status.Queued + "   Held: " + status.Held);
+            GUILayout.Label(Sending(status.Sending));
 
             if (GUILayout.Button("Consent: yes"))
             {
@@ -81,6 +135,33 @@ namespace HintDotSdk.Samples
             }
 
             GUILayout.EndArea();
+        }
+
+        private static string Sending(SendState sending)
+        {
+            if (sending.Stopped)
+            {
+                return "Stopped: the server does not know this key (HTTP 401)";
+            }
+
+            if (!sending.LastStatus.HasValue)
+            {
+                return "Last send: none yet";
+            }
+
+            string answer = sending.LastStatus.Value == 0 ? "no answer" : "HTTP " + sending.LastStatus.Value;
+            string line = "Last send: " + answer + ", " + SecondsSince(sending.LastAnswerAt.Value) + " s ago";
+            if (sending.RetryAt.HasValue)
+            {
+                line += ", next try in " + Math.Max(0, -SecondsSince(sending.RetryAt.Value)) + " s";
+            }
+
+            return line;
+        }
+
+        private static long SecondsSince(DateTime utc)
+        {
+            return (long)Math.Round((DateTime.UtcNow - utc).TotalSeconds);
         }
     }
 }
