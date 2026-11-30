@@ -205,7 +205,7 @@ namespace HintDotSdk
         /// <summary>The recommended <c>level_start</c> event with <c>level</c>.</summary>
         public static void LevelStart(string level)
         {
-            Track("level_start", new Dictionary<string, object> { ["level"] = level });
+            Track(HintDotClient.LevelStartEvent, new Dictionary<string, object> { ["level"] = level });
         }
 
         /// <summary>The recommended <c>level_complete</c> event with <c>level</c> and, when given, <c>time_sec</c>.</summary>
@@ -217,7 +217,7 @@ namespace HintDotSdk
                 props["time_sec"] = timeSec.Value;
             }
 
-            Track("level_complete", props);
+            Track(HintDotClient.LevelCompleteEvent, props);
         }
 
         /// <summary>The recommended <c>level_fail</c> event with <c>level</c> and, when given, <c>reason</c>.</summary>
@@ -229,7 +229,7 @@ namespace HintDotSdk
                 props["reason"] = reason;
             }
 
-            Track("level_fail", props);
+            Track(HintDotClient.LevelFailEvent, props);
         }
 
         /// <summary>
