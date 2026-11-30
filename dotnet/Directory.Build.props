@@ -1,0 +1,28 @@
+<Project>
+
+  <!--
+    What both compile checks share: Unity's language rules and where the engine and the core are.
+    Another install: dotnet build -p:UnityEditorDir="<...>\Editor"
+    A core change not yet in the package (no tag for update-core.ps1 yet):
+    dotnet build -p:HintDotCoreDll="<...>\hintdot-sdk-csharp\src\HintDot.Core\bin\Debug\netstandard2.1\HintDot.Core.dll"
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UnityEditorDir Condition="'$(UnityEditorDir)' == ''">C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor</UnityEditorDir>
+    <UnityEngineDir>$(UnityEditorDir)\Data\Managed\UnityEngine</UnityEngineDir>
+    <HintDotCoreDll Condition="'$(HintDotCoreDll)' == ''">$(MSBuildThisFileDirectory)..\com.hintdot.unity\Runtime\Plugins\HintDot.Core.dll</HintDotCoreDll>
+    <PackageDir>$(MSBuildThisFileDirectory)..\com.hintdot.unity</PackageDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The core as the package ships it: the precompiled DLL from HintDot/hintdot-sdk-csharp. -->
+    <Reference Include="$(HintDotCoreDll)" Private="false" />
+    <!-- Every engine module, as Unity references them all: attributes cross modules (ScriptingModule). -->
+    <Reference Include="$(UnityEngineDir)\UnityEngine.*Module.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

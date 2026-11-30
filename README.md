@@ -70,8 +70,9 @@ has a button per call and starts the SDK from that asset, with the verbose log o
   from GitHub, and checks the PDB against the tagged sources.
 - `com.hintdot.unity/Tests/Runtime`: play-mode tests. They run in the Test Runner of a project that
   lists the package in `"testables"`.
-- `dotnet/HintDot.Unity`: a compile check of the Unity layer outside the Editor, against the installed
-  engine's DLLs: `dotnet build dotnet/HintDot.Unity`.
+- `dotnet/`: a compile check outside the Editor, against the installed engine's DLLs.
+  `dotnet build dotnet/HintDot.Unity.Tests` compiles the Unity layer, the sample and the play-mode
+  tests. It runs no tests: they need the Editor.
 
 ## Contributing and security
 
