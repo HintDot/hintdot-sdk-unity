@@ -76,6 +76,22 @@ namespace HintDotSdk
         }
 
         /// <summary>
+        /// What is queued and held and how sending goes, for a debug overlay: the default value before
+        /// <see cref="Init"/> and when the build has no key. Reads the queue folder, so call
+        /// it about once a second, not every frame. Any thread, never throws.
+        /// </summary>
+        public static HintDotStatus Status()
+        {
+            HintDotClient current;
+            lock (Gate)
+            {
+                current = client;
+            }
+
+            return current?.Status() ?? default;
+        }
+
+        /// <summary>
         /// Starts the SDK with the key of the running build (<see cref="BuildKeys"/>): loads the stored
         /// state, recovers a session the last run left open and starts a new one, then replays the calls
         /// made before. Main thread only. A second call is ignored with a warning.
@@ -138,6 +154,7 @@ namespace HintDotSdk
                         EngineVersion = Application.unityVersion,
                         Debug = debug,
                         ReportErrors = settings.ReportErrors,
+                        VerboseLog = settings.VerboseLog,
                     },
                     new HintDotHost
                     {

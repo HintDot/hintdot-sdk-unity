@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "displayName": "HintDot",
   "description": "Event analytics for PC games: sessions, levels, errors and hardware, queued on disk for offline play.",
-  "unity": "6000.6",
+  "unity": "2022.3",
   "license": "MIT",
   "documentationUrl": "https://github.com/HintDot/hintdot-sdk-unity#readme",
   "changelogUrl": "https://github.com/HintDot/hintdot-sdk-unity/blob/main/com.hintdot.unity/CHANGELOG.md",
@@ -15,7 +15,7 @@
   "samples": [
     {
       "displayName": "Basic",
-      "description": "A menu with a button per SDK call: consent, events, levels, an exception, flush.",
+      "description": "A ready scene with a button per SDK call and the send status: fill DebugApiKey in HintDotSampleSettings and press Play.",
       "path": "Samples~/Basic"
     }
   ]

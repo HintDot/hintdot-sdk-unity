@@ -72,6 +72,9 @@
         <member name="F:HintDotSdk.Core.DispatcherSettings.Interval">
             <summary>How often to look for queued batches while nothing else asks for a send.</summary>
         </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.Verbose">
+            <summary>True to tell <see cref="M:HintDotSdk.Core.ILog.Info(System.String)"/> each send's outcome and going offline.</summary>
+        </member>
         <member name="T:HintDotSdk.Core.Dispatcher">
             <summary>
             Sends the queue's batches, oldest first and one request at a time, and applies
@@ -89,7 +92,8 @@
             <param name="transport">sends a request</param>
             <param name="clock">the device time for <c>sent_at</c>, the interval and the backoff</param>
             <param name="isOnline">false while the device has no network at all. Checked before each attempt</param>
-            <param name="log">told about dropped batches and a rejected key</param>
+            <param name="log">told about dropped batches and a rejected key, and with
+            <see cref="F:HintDotSdk.Core.DispatcherSettings.Verbose"/> about each outcome</param>
             <param name="random">the backoff jitter</param>
             <param name="settings">the endpoint and the batch envelope</param>
         </member>
@@ -98,6 +102,9 @@
             True once the server answered 401: the key is unknown or was replaced. Nothing is sent
             until the next launch. The queue is kept for a corrected key.
             </summary>
+        </member>
+        <member name="P:HintDotSdk.Core.Dispatcher.State">
+            <summary>The last answer, a running backoff and a stop, as one consistent snapshot.</summary>
         </member>
         <member name="M:HintDotSdk.Core.Dispatcher.Tick">
             <summary>
@@ -441,6 +448,12 @@
         <member name="P:HintDotSdk.Core.HintDotClient.Queue">
             <summary>The queue, for the Unity layer's diagnostics and for tests.</summary>
         </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Status">
+            <summary>
+            What is queued and held and how sending goes. Reads the queue folder, so call it at most a few times a
+            second, not every frame. Any thread.
+            </summary>
+        </member>
         <member name="P:HintDotSdk.Core.HintDotClient.Hangs">
             <summary>
             The freeze watch, for tests: <c>null</c> until collecting starts, and always when
@@ -585,6 +598,12 @@
         <member name="F:HintDotSdk.Core.HintDotConfig.ReportErrors">
             <summary>Whether unhandled exceptions become <c>error</c> events.</summary>
         </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.VerboseLog">
+            <summary>
+            True to tell <see cref="M:HintDotSdk.Core.ILog.Info(System.String)"/> about every event queued, held or dropped and every send's
+            outcome, in any build. Off by default: warnings only.
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.HintDotHost">
             <summary>
             What the SDK needs from its surroundings. The Unity layer passes Unity's. Tests pass fakes.
@@ -712,6 +731,24 @@
         <member name="M:HintDotSdk.Core.HintDotEvent.Iso(System.DateTime)">
             <summary>A UTC time as the server reads it: ISO-8601 with milliseconds and <c>Z</c>.</summary>
         </member>
+        <member name="T:HintDotSdk.Core.HintDotStatus">
+            <summary>
+            What the SDK holds and how sending goes, for a developer's debug overlay. A snapshot: it does not change
+            after it was taken. The default value is an SDK that has not started.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotStatus.Queued">
+            <summary>Events on disk or buffered, waiting to be sent.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotStatus.Held">
+            <summary>Events held in memory until the player answers (full mode). Never sent without a yes.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotStatus.Sending">
+            <summary>The last send attempt, a running backoff and a stop.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotStatus.#ctor(System.Int32,System.Int32,HintDotSdk.Core.SendState)">
+            <summary>A status with these values.</summary>
+        </member>
         <member name="T:HintDotSdk.Core.IClock">
             <summary>
             The device clock. Injected so that sessions, backoff and queue ages can be tested without
@@ -732,12 +769,18 @@
         </member>
         <member name="T:HintDotSdk.Core.ILog">
             <summary>
-            Where the SDK reports what it drops or refuses. The Unity layer routes it to the console.
-            Implementations must accept calls from any thread.
+            Where the SDK reports what it drops or refuses and, with <see cref="F:HintDotSdk.Core.HintDotConfig.VerboseLog"/>, what it
+            does. The Unity layer routes it to the console. Implementations must accept calls from any thread.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.ILog.Warn(System.String)">
             <summary>Something the developer should fix: an invalid event, a rejected key.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ILog.Info(System.String)">
+            <summary>
+            What the SDK did: an event queued, a batch sent. Called only while
+            <see cref="F:HintDotSdk.Core.HintDotConfig.VerboseLog"/> is on.
+            </summary>
         </member>
         <member name="T:HintDotSdk.Core.NullLog">
             <summary>Discards everything.</summary>
@@ -746,6 +789,9 @@
             <summary>The single instance. The class has no state.</summary>
         </member>
         <member name="M:HintDotSdk.Core.NullLog.Warn(System.String)">
+            <inheritdoc />
+        </member>
+        <member name="M:HintDotSdk.Core.NullLog.Info(System.String)">
             <inheritdoc />
         </member>
         <member name="T:HintDotSdk.Core.ITransport">
@@ -1016,6 +1062,27 @@
             30 s after the first failure, doubling to at most 15 minutes, then spread by ±20 % so that
             players who lost the connection together do not come back together. Never above the cap.
             </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.SendState">
+            <summary>Where a <see cref="T:HintDotSdk.Core.Dispatcher"/> stands: its last answer, a running backoff, a stop.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendState.LastStatus">
+            <summary>
+            The HTTP status of the last answer in this run, 0 when no answer came. <c>null</c> before the first
+            attempt ended.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendState.LastAnswerAt">
+            <summary>When the last attempt ended, device time in UTC. <c>null</c> before the first.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendState.RetryAt">
+            <summary>The next attempt's earliest time during a backoff, device time in UTC. <c>null</c> without one.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SendState.Stopped">
+            <summary>True once the server answered 401: nothing is sent until the next launch.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.SendState.#ctor(System.Nullable{System.Int32},System.Nullable{System.DateTime},System.Nullable{System.DateTime},System.Boolean)">
+            <summary>A state with these values.</summary>
         </member>
         <member name="T:HintDotSdk.Core.SessionTracker">
             <summary>

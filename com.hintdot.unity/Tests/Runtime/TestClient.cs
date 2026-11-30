@@ -129,6 +129,11 @@ namespace HintDotSdk.Tests
                     messages.Add(message);
                 }
             }
+
+            /// <summary>Discarded: these tests check warnings only, and the verbose log is off.</summary>
+            public void Info(string message)
+            {
+            }
         }
 
         private sealed class SilentTransport : ITransport

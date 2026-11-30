@@ -44,5 +44,12 @@ namespace HintDotSdk
         /// <summary>Whether unhandled exceptions become <c>error</c> events.</summary>
         [Tooltip("Send unhandled exceptions as error events.")]
         public bool ReportErrors = true;
+
+        /// <summary>
+        /// Logs every event queued, held or dropped and every send's outcome to the console, in any build where it
+        /// is on. Off by default: warnings only, and those in the Editor and development builds.
+        /// </summary>
+        [Tooltip("Log every queued event and every send to the console, in any build. Off: warnings only.")]
+        public bool VerboseLog;
     }
 }

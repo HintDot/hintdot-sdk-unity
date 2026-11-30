@@ -49,8 +49,13 @@ function Test-BytesContain([byte[]]$haystack, [byte[]]$needle) {
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ("hintdot-core-" + [Guid]::NewGuid().ToString('N'))
 try {
-    & git clone -q -c core.autocrlf=false --branch $Ref $coreUrl $work
-    if ($LASTEXITCODE -ne 0) { throw "git clone of $Ref failed with exit code $LASTEXITCODE" }
+    # Windows PowerShell 5.1 turns any stderr line of a native command into a terminating error under
+    # 'Stop', and git warns on stderr when it clones an annotated tag. The exit code decides instead.
+    $ErrorActionPreference = 'Continue'
+    & git clone -q -c core.autocrlf=false --branch $Ref $coreUrl $work 2>&1 | ForEach-Object { Write-Host "$_" }
+    $cloneExit = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($cloneExit -ne 0) { throw "git clone of $Ref failed with exit code $cloneExit" }
     if (-not (& git -C $work tag --list $Ref)) { throw "$Ref is not a tag of $coreUrl" }
     $commit = (& git -C $work rev-parse HEAD).Trim()
 
