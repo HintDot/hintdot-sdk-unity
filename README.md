@@ -17,10 +17,12 @@ crashes and hardware, queued on disk for offline play. Unity 2022.3 or later.
 Package Manager → **+** → **Install package from git URL**:
 
 ```
-https://github.com/HintDot/hintdot-sdk-unity.git?path=com.hintdot.unity#v0.1.0
+https://github.com/HintDot/hintdot-sdk-unity.git?path=com.hintdot.unity#<version>
 ```
 
-Drop `#v0.1.0` to follow `main`. A tag keeps the version fixed until you change it.
+Replace `<version>` with a tag from [Releases](https://github.com/HintDot/hintdot-sdk-unity/releases),
+such as `v0.1.0`: the newest one marked Latest, or a pre-release to try what comes next. A tag keeps
+the version fixed until you change it. Drop `#<version>` to follow `main`.
 
 ## Set up
 
