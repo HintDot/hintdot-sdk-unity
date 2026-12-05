@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.3
+
+Changes since rc.2, with HintDot.Core 0.1.0-rc.3:
 
 - **Level events go at once:** `LevelStart`, `LevelComplete` and `LevelFail` are sent on the next frame,
-  not at the 30-second interval, so a player who quits right after a level still sends it. Needs the
-  next HintDot.Core.
+  not at the 30-second interval, so a player who quits right after a level still sends it.
+- **`HintDot.Flush()` is never lost:** a flush asked while a request is in flight, during a backoff or
+  offline is kept and sends as soon as sending is allowed again.
 
 ## 0.1.0-rc.2
 
