@@ -115,12 +115,13 @@
         </member>
         <member name="M:HintDotSdk.Core.Dispatcher.Flush">
             <summary>
-            Makes the next <see cref="M:HintDotSdk.Core.Dispatcher.Tick"/> send without waiting for the interval. A running backoff
-            is kept: the server asked for the pause.
+            Makes the next <see cref="M:HintDotSdk.Core.Dispatcher.Tick"/> that may send do so without waiting for the interval: at once,
+            after the answer to a request in flight, at the end of a running backoff (the server asked for
+            the pause), or when the device is back online.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.Dispatcher.Reset">
-            <summary>Forgets the backoff: the queue was cleared, there is nothing to back off for.</summary>
+            <summary>Forgets the backoff and a pending <see cref="M:HintDotSdk.Core.Dispatcher.Flush"/>: the queue was cleared, there is nothing to send.</summary>
         </member>
         <member name="T:HintDotSdk.Core.ErrorFilter">
             <summary>
@@ -412,6 +413,15 @@
             which leaves room for one late send, not for three missed keep-alives.
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.LevelStartEvent">
+            <summary>The recommended event for starting a level, with <c>level</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.LevelCompleteEvent">
+            <summary>The recommended event for completing a level, with <c>level</c> and optional <c>time_sec</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.LevelFailEvent">
+            <summary>The recommended event for failing a level, with <c>level</c> and optional <c>reason</c>.</summary>
+        </member>
         <member name="F:HintDotSdk.Core.HintDotClient.HeartbeatEvent">
             <summary>The name of the SDK's keep-alive event.</summary>
         </member>
@@ -474,6 +484,8 @@
             (<see cref="T:HintDotSdk.Core.EventRules"/>). Dropped silently while the player has opted out. An event the game sends
             while the SDK holds it unfocused or paused marks it active again (a <c>heartbeat</c> with
             <c>focused: true</c>): the game is being played, whatever focus the engine last reported.
+            The level events (<see cref="F:HintDotSdk.Core.HintDotClient.LevelStartEvent"/>, <see cref="F:HintDotSdk.Core.HintDotClient.LevelCompleteEvent"/>,
+            <see cref="F:HintDotSdk.Core.HintDotClient.LevelFailEvent"/>) are sent with the next <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/>, the others at the send interval.
             </summary>
             <param name="name">the event name</param>
             <param name="props">custom properties, may be <c>null</c>. Copied, so the caller may reuse it</param>

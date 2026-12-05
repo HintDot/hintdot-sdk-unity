@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A compile check of the play-mode tests (com.hintdot.unity/Tests/Runtime), as their own assembly
+    HintDot.Unity.Tests like the asmdef, so they see the Unity layer's internals exactly as in Unity. It
+    compiles only: the tests run in the Editor's Test Runner. Building it builds HintDot.Unity too.
+    NUnit comes from nuget.org, the version the core's tests use: Unity's own is a custom 3.5, and the
+    NuGet 3.5 has no netstandard build. An API newer than 3.5 compiles here but not in Unity, so the
+    Editor stays the final check. UnityEngine.TestRunner (LogAssert,
+    UnityTest) is taken from a project template the installed Editor ships.
+  -->
+  <PropertyGroup>
+    <AssemblyName>HintDot.Unity.Tests</AssemblyName>
+    <RootNamespace>HintDotSdk.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(PackageDir)/Tests/Runtime/**/*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../HintDot.Unity/HintDot.Unity.csproj" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+  </ItemGroup>
+
+  <!-- Every template carries the same assembly: reference the first one found. -->
+  <Target Name="ReferenceUnityTestRunner" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <UnityTestRunner Include="$(UnityEditorDir)\Data\Resources\PackageManager\ProjectTemplates\libcache\*\ScriptAssemblies\UnityEngine.TestRunner.dll" />
+    </ItemGroup>
+    <PropertyGroup>
+      <UnityTestRunnerDll>@(UnityTestRunner)</UnityTestRunnerDll>
+      <UnityTestRunnerDll Condition="$(UnityTestRunnerDll.Contains(';'))">$(UnityTestRunnerDll.Split(';')[0])</UnityTestRunnerDll>
+    </PropertyGroup>
+    <Error Condition="'$(UnityTestRunnerDll)' == ''"
+           Text="UnityEngine.TestRunner.dll was not found under $(UnityEditorDir)\Data\Resources\PackageManager\ProjectTemplates\libcache." />
+    <ItemGroup>
+      <Reference Include="$(UnityTestRunnerDll)" Private="false" />
+    </ItemGroup>
+  </Target>
+
+</Project>
