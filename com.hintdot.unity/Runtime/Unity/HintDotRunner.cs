@@ -46,11 +46,25 @@ namespace HintDotSdk
         private void OnApplicationFocus(bool hasFocus)
         {
             Safely(c => c.OnFocus(hasFocus));
+            SendIfLeaving(!hasFocus);
         }
 
         private void OnApplicationPause(bool paused)
         {
             Safely(c => c.OnPause(paused));
+            SendIfLeaving(paused);
+        }
+
+        /*
+         * A browser gives no quit callback, and a hidden tab runs no frames: the heartbeat that losing focus
+         * queued is sent now, not at the next frame, which may come only with the player's next visit.
+         */
+        private void SendIfLeaving(bool leaving)
+        {
+            if (leaving && HintDot.Browser)
+            {
+                Safely(c => c.Tick());
+            }
         }
 
         private void OnApplicationQuit()
