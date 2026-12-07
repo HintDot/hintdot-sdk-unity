@@ -303,9 +303,14 @@ namespace HintDotSdk
         /* True in a WebGL player: one thread, no quit callback, the data folder in the browser's IndexedDB. */
         internal static bool Browser => Application.platform == RuntimePlatform.WebGLPlayer;
 
-        /* Unity's crash handler writes a report only for a Windows player. The Editor's go elsewhere. */
+        /* Unity's crash handler writes a report only for a Windows player. The Editor's go elsewhere.
+           The type exists only in the Windows player's engine assemblies: a build for any other target
+           (WebGL, Android, macOS) would not compile it. */
         private static string CrashFolder()
         {
+#if !UNITY_STANDALONE_WIN
+            return null;
+#else
             if (Application.platform != RuntimePlatform.WindowsPlayer)
             {
                 return null;
@@ -320,6 +325,7 @@ namespace HintDotSdk
                 Debug.LogWarning("[HintDot] Could not read the crash report folder: " + e.Message);
                 return null;
             }
+#endif
         }
 
         private static void OnQuitting()
