@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **WebGL:** the SDK runs in a browser. It starts no thread there, sends what is queued when the player
+  leaves the tab, and reports the platform as `webgl`.
+
 ## 0.1.0-rc.3
 
 Changes since rc.2, with HintDot.Core 0.1.0-rc.3:

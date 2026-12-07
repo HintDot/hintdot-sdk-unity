@@ -8,9 +8,10 @@ crashes and hardware, queued on disk for offline play. Unity 2022.3 or later.
 - **Supported:** Windows, macOS and Linux players and dedicated servers, and the Editor on them.
 - **Crash reports** come only from Windows players, the one case where Unity's crash handler writes
   a report.
-- **Not supported yet:** Android, iOS and WebGL. Nothing blocks a build for them, but the SDK is not
-  tested there, and iOS shows up as `iphoneplayer` instead of `ios`. WebGL has no file system for
-  the offline queue.
+- **WebGL:** works without threads. The queue is kept in the browser's IndexedDB, and leaving the tab
+  sends what is queued. There is no freeze watch.
+- **Not supported yet:** Android and iOS. Nothing blocks a build for them, but the SDK is not tested
+  there, and iOS shows up as `iphoneplayer` instead of `ios`.
 
 ## Install
 

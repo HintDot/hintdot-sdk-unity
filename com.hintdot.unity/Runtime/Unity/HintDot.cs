@@ -164,7 +164,9 @@ namespace HintDotSdk
                         Log = log,
                         DeviceProps = () => new Dictionary<string, object>(device),
                         CrashFolder = CrashFolder(),
-                        WatchHangs = !Application.isEditor,
+                        /* A browser player has no threads: the queue is written at each frame, and a frozen page has no one to watch it. */
+                        BackgroundWrites = !Browser,
+                        WatchHangs = !Application.isEditor && !Browser,
                     });
                 started.Start();
                 Pending.ReplayInto(started, log);
@@ -297,6 +299,9 @@ namespace HintDotSdk
 
             current?.Flush();
         }
+
+        /* True in a WebGL player: one thread, no quit callback, the data folder in the browser's IndexedDB. */
+        internal static bool Browser => Application.platform == RuntimePlatform.WebGLPlayer;
 
         /* Unity's crash handler writes a report only for a Windows player. The Editor's go elsewhere. */
         private static string CrashFolder()
