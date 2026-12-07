@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.4
+
+Changes since rc.3, still with HintDot.Core 0.1.0-rc.3:
 
 - **WebGL:** the SDK runs in a browser. It starts no thread there, sends what is queued when the player
   leaves the tab, and reports the platform as `webgl`.
+- **Builds for every target compile:** the crash report folder is read only in a Windows player build.
+  A build for macOS, Linux or WebGL no longer fails on a type only the Windows engine has.
 
 ## 0.1.0-rc.3
 
