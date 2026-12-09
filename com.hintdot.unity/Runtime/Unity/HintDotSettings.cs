@@ -51,5 +51,12 @@ namespace HintDotSdk
         /// </summary>
         [Tooltip("Log every queued event and every send to the console, in any build. Off: warnings only.")]
         public bool VerboseLog;
+
+        /// <summary>
+        /// Whether each session's frame rate and quality level are sent with its end: the frames of each second of
+        /// play are counted, one counter per frame on the main thread. On by default. Never counted in the Editor.
+        /// </summary>
+        [Tooltip("Send each session's frame rate with its end. Never counted in the Editor.")]
+        public bool CollectFps = true;
     }
 }

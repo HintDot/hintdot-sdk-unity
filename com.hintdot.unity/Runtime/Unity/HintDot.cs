@@ -155,6 +155,8 @@ namespace HintDotSdk
                         Debug = debug,
                         ReportErrors = settings.ReportErrors,
                         VerboseLog = settings.VerboseLog,
+                        /* Play Mode's frame rate says nothing about players' machines. */
+                        CollectFps = settings.CollectFps && !Application.isEditor,
                     },
                     new HintDotHost
                     {
@@ -286,6 +288,22 @@ namespace HintDotSdk
             }
 
             current.SetOptOut(optedOut);
+        }
+
+        /// <summary>
+        /// Marks a load the game blocks on, such as a scene load: <c>true</c> before it, <c>false</c> after it. The
+        /// seconds with any loading in them are left out of the session's frame rate. Optional: a game that never calls
+        /// it is measured whole. Ignored before <see cref="Init"/>, when there is no session to measure.
+        /// </summary>
+        public static void SetLoading(bool loading)
+        {
+            HintDotClient current;
+            lock (Gate)
+            {
+                current = client;
+            }
+
+            current?.SetLoading(loading);
         }
 
         /// <summary>Sends the queued events on the next frame instead of waiting for the interval.</summary>

@@ -44,7 +44,11 @@ HintDot.LevelComplete("cave", timeSec: 312);
 HintDot.Track("item_bought", new Dictionary<string, object> { ["item"] = "sword", ["price"] = 120 });
 HintDot.SetConsent(true);   // full mode: nothing sent before this, an install id after
 HintDot.SetOptOut(true);    // "do not count me" in the settings: nothing is sent at all
+HintDot.SetLoading(true);   // before a scene load, false after it: left out of the frame rate
 ```
+
+Each session's frame rate and quality level go with its end, outside the Editor. `CollectFps` in the
+settings turns it off.
 
 These calls may come from any thread and never throw. Problems go to the console with a `[HintDot]`
 prefix.

@@ -16,6 +16,7 @@ namespace HintDotSdk
         private Action quitting;
         private ILog log;
         private volatile bool online = true;
+        private int quality = -1;
 
         /* Read by the dispatcher. internetReachability itself is read on the main thread only. */
         internal bool Online => online;
@@ -40,7 +41,26 @@ namespace HintDotSdk
         private void Update()
         {
             ReadReachability();
-            Safely(c => c.Tick());
+            Safely(c =>
+            {
+                ReadQuality(c);
+                c.Frame();
+                c.Tick();
+            });
+        }
+
+        /* The quality level is handed in when it changes: QualitySettings.names makes an array at each read. */
+        private void ReadQuality(HintDotClient c)
+        {
+            int level = QualitySettings.GetQualityLevel();
+            if (level == quality)
+            {
+                return;
+            }
+
+            quality = level;
+            string[] names = QualitySettings.names;
+            c.SetQuality(level >= 0 && level < names.Length ? names[level] : null);
         }
 
         private void OnApplicationFocus(bool hasFocus)

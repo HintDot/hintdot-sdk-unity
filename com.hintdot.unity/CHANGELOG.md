@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Frame rate:** each session's median FPS, its 5th percentile and its share of slow seconds are sent with
+  its end, with the quality level (`QualitySettings`). Seconds the game was unfocused or paused are left
+  out. Never counted in the Editor. `CollectFps` in the settings turns it off.
+- **`HintDot.SetLoading(bool)`:** around a scene load, so its seconds are left out of the frame rate.
+
 ## 0.1.0-rc.4
 
 Changes since rc.3, still with HintDot.Core 0.1.0-rc.3:
