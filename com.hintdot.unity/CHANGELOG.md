@@ -6,6 +6,7 @@
   its end, with the quality level (`QualitySettings`). Seconds the game was unfocused or paused are left
   out. Never counted in the Editor. `CollectFps` in the settings turns it off.
 - **`HintDot.SetLoading(bool)`:** around a scene load, so its seconds are left out of the frame rate.
+- **Fix: engaged time was about 3% short at 60 FPS**, more at higher frame rates.
 
 ## 0.1.0-rc.4
 
