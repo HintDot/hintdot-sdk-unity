@@ -6,6 +6,13 @@
   its end, with the quality level (`QualitySettings`). Seconds the game was unfocused or paused are left
   out. Never counted in the Editor. `CollectFps` in the settings turns it off.
 - **`HintDot.SetLoading(bool)`:** around a scene load, so its seconds are left out of the frame rate.
+- **Errors and warnings from Unity's log:** `Debug.LogError`, failed assertions and warnings, Unity's own
+  included (`BoxCollider does not support negative scale or size.`), are sent besides exceptions. **Report
+  Level** in the settings picks what is sent: `None`, `Exceptions`, `Errors`, `Warnings` (the default) or `Logs`
+  (every `Debug.Log`). Each distinct line is sent once per session. The SDK's own `[HintDot]` lines never are.
+- **Breaking: Report Errors is gone from the settings.** Report Level `None` sends no error, `Exceptions` only
+  unhandled exceptions, as Report Errors did. A settings asset with Report Errors off reads as the default,
+  `Warnings`: set the level again.
 - **Fix: engaged time was about 3% short at 60 FPS**, more at higher frame rates.
 
 ## 0.1.0-rc.4

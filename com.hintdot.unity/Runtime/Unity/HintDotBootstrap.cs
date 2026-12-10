@@ -21,7 +21,7 @@ namespace HintDotSdk
             }
             catch (ArgumentException e)
             {
-                Debug.LogWarning("[HintDot] Not started: " + e.Message + " Fill them in the " + HintDotSettingsAsset.ResourceName
+                Debug.LogWarning(UnityLog.Prefix + "Not started: " + e.Message + " Fill them in the " + HintDotSettingsAsset.ResourceName
                                  + " asset or turn Auto Initialize off.");
             }
         }

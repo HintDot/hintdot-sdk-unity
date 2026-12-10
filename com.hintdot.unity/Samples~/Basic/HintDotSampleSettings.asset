@@ -19,5 +19,5 @@ MonoBehaviour:
     ApiKey:
     Endpoint: https://api.hintdot.com
     Mode: 0
-    ReportErrors: 1
+    ReportLevel: 3
     VerboseLog: 1

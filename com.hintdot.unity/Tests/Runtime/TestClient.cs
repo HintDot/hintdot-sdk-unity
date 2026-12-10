@@ -15,12 +15,13 @@ namespace HintDotSdk.Tests
         private readonly string folder;
 
         /// <param name="mode">anonymous never has an install id. Full gets one at <see cref="HintDotClient.SetConsent"/></param>
-        public TestClient(HintDotMode mode = HintDotMode.Anonymous)
+        /// <param name="level">which log lines <see cref="HintDotClient.ReportLog"/> sends</param>
+        public TestClient(HintDotMode mode = HintDotMode.Anonymous, HintDotReportLevel level = HintDotReportLevel.Warnings)
         {
             folder = Path.Combine(Path.GetTempPath(), "hintdot-unity-tests-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             Client = new HintDotClient(
-                new HintDotConfig { ApiKey = "test-key", Endpoint = "http://127.0.0.1:9", Mode = mode, ReportErrors = true },
+                new HintDotConfig { ApiKey = "test-key", Endpoint = "http://127.0.0.1:9", Mode = mode, ReportLevel = level },
                 new HintDotHost
                 {
                     Clock = Clock,

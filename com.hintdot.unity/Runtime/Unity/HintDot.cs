@@ -131,7 +131,7 @@ namespace HintDotSdk
                 if (key.Length == 0)
                 {
                     /* Logged in every build: a playtest build is not a debug build, and UnityLog would stay quiet. */
-                    Debug.LogWarning("[HintDot] No " + kind + " API key is set: this " + kind
+                    Debug.LogWarning(UnityLog.Prefix + "No " + kind + " API key is set: this " + kind
                                      + " build sends nothing. Fill it in the HintDotSettings or leave analytics off here.");
                     silent = true;
                     Pending.Clear();
@@ -153,7 +153,7 @@ namespace HintDotSdk
                         Engine = "unity",
                         EngineVersion = Application.unityVersion,
                         Debug = debug,
-                        ReportErrors = settings.ReportErrors,
+                        ReportLevel = settings.ReportLevel,
                         VerboseLog = settings.VerboseLog,
                         /* Play Mode's frame rate says nothing about players' machines. */
                         CollectFps = settings.CollectFps && !Application.isEditor,
@@ -340,7 +340,7 @@ namespace HintDotSdk
             }
             catch (System.Exception e)
             {
-                Debug.LogWarning("[HintDot] Could not read the crash report folder: " + e.Message);
+                Debug.LogWarning(UnityLog.Prefix + "Could not read the crash report folder: " + e.Message);
                 return null;
             }
 #endif
