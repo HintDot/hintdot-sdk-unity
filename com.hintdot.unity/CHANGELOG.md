@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Level counts:** `LevelStart`, `LevelComplete` and `LevelFail` send which attempt of the level it is and how
+  often the player passed it before, kept across launches. The Levels screen tells first tries from replays with
+  them, without reading the player's whole history.
 - **Frame rate:** each session's median FPS, its 5th percentile and its share of slow seconds are sent with
   its end, with the quality level (`QualitySettings`). Seconds the game was unfocused or paused are left
   out. Never counted in the Editor. `CollectFps` in the settings turns it off.
