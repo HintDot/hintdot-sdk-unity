@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.5
+
+Changes since rc.4, with HintDot.Core 0.1.0-rc.4:
 
 - **Level counts:** `LevelStart`, `LevelComplete` and `LevelFail` send which attempt of the level it is and how
   often the player passed it before, kept across launches. The Levels screen tells first tries from replays with
