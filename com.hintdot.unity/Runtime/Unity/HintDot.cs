@@ -131,7 +131,7 @@ namespace HintDotSdk
                 if (key.Length == 0)
                 {
                     /* Logged in every build: a playtest build is not a debug build, and UnityLog would stay quiet. */
-                    Debug.LogWarning("[HintDot] No " + kind + " API key is set: this " + kind
+                    Debug.LogWarning(UnityLog.Prefix + "No " + kind + " API key is set: this " + kind
                                      + " build sends nothing. Fill it in the HintDotSettings or leave analytics off here.");
                     silent = true;
                     Pending.Clear();
@@ -153,8 +153,10 @@ namespace HintDotSdk
                         Engine = "unity",
                         EngineVersion = Application.unityVersion,
                         Debug = debug,
-                        ReportErrors = settings.ReportErrors,
+                        ReportLevel = settings.ReportLevel,
                         VerboseLog = settings.VerboseLog,
+                        /* Play Mode's frame rate says nothing about players' machines. */
+                        CollectFps = settings.CollectFps && !Application.isEditor,
                     },
                     new HintDotHost
                     {
@@ -288,6 +290,22 @@ namespace HintDotSdk
             current.SetOptOut(optedOut);
         }
 
+        /// <summary>
+        /// Marks a load the game blocks on, such as a scene load: <c>true</c> before it, <c>false</c> after it. The
+        /// seconds with any loading in them are left out of the session's frame rate. Optional: a game that never calls
+        /// it is measured whole. Ignored before <see cref="Init"/>, when there is no session to measure.
+        /// </summary>
+        public static void SetLoading(bool loading)
+        {
+            HintDotClient current;
+            lock (Gate)
+            {
+                current = client;
+            }
+
+            current?.SetLoading(loading);
+        }
+
         /// <summary>Sends the queued events on the next frame instead of waiting for the interval.</summary>
         public static void Flush()
         {
@@ -322,7 +340,7 @@ namespace HintDotSdk
             }
             catch (System.Exception e)
             {
-                Debug.LogWarning("[HintDot] Could not read the crash report folder: " + e.Message);
+                Debug.LogWarning(UnityLog.Prefix + "Could not read the crash report folder: " + e.Message);
                 return null;
             }
 #endif

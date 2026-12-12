@@ -141,6 +141,13 @@
             message) occur in the session, while under the cap. Null arguments count as empty.
             </summary>
         </member>
+        <member name="M:HintDotSdk.Core.ErrorFilter.AdmitLogged(System.String,System.String)">
+            <summary>
+            True the first time this type and masked message occur in the session, while under the cap. A
+            logged line is keyed by its message, not its frame: one method often logs several different lines.
+            Null arguments count as empty.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.ErrorFilter.Reset">
             <summary>Starts counting afresh: a new session began.</summary>
         </member>
@@ -333,6 +340,44 @@
         <member name="M:HintDotSdk.Core.EventRules.Cut(System.String,System.Int32)">
             <summary><paramref name="text"/> cut to <paramref name="max"/> characters. <c>null</c> stays <c>null</c>.</summary>
         </member>
+        <member name="T:HintDotSdk.Core.FrameStats">
+            <summary>
+            Counts a session's frames per second of play into a histogram: one counter per frame count from 0 to
+            <see cref="F:HintDotSdk.Core.FrameStats.MaxFps"/>, the last one for that many and more. Only a whole second counts, and only when every
+            frame in it was clean (played, not loading). A second some part of which the game was unfocused, paused or
+            loading, and one followed by a second without a single frame (a stall, a hidden window, a suspended
+            machine), is left out.
+            </summary>
+            <remarks>Not thread-safe: <see cref="T:HintDotSdk.Core.HintDotClient"/> calls it under its own lock.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.FrameStats.MaxFps">
+            <summary>The highest frame count with its own counter. More frames in a second count as this many.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.FrameStats.SlowFrames">
+            <summary>A second with fewer frames than this is slow: 30 less 10%, so a game capped at 30 is not.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.FrameStats.Frame(System.DateTime,System.Boolean)">
+            <summary>
+            Counts one rendered frame at <paramref name="now"/>, device time UTC. <paramref name="clean"/> false (the
+            game unfocused, paused or loading) leaves the second it falls in out.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.FrameStats.Spoil">
+            <summary>Leaves the second under way out: the game's focus, pause or loading changed in it.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.FrameStats.Reset">
+            <summary>Forgets every second counted: a new session starts.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.FrameStats.Histogram">
+            <summary>A copy of the histogram: index is frames in a second, value how many seconds had that many.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.FrameStats.AddProps(System.Int64[],System.Collections.Generic.IDictionary{System.String,System.Object})">
+            <summary>
+            The <c>session_end</c> properties of a histogram: <c>fps_median</c>, <c>fps_low</c> (the 5th
+            percentile), <c>fps_seconds</c> and <c>fps_slow_seconds</c>. Nothing when no second was counted or
+            <paramref name="histogram"/> is <c>null</c>. Pure.
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.HangWatch">
             <summary>
             Notices that the main thread stopped ticking while the game was in the foreground: a freeze. The
@@ -379,6 +424,7 @@
             <para>
             Call <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> once, then <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/> every frame or so from the main thread,
             and <see cref="M:HintDotSdk.Core.HintDotClient.OnFocus(System.Boolean)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.OnPause(System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> as Unity reports them.
+            <see cref="M:HintDotSdk.Core.HintDotClient.Frame"/> once per rendered frame counts the frame rate.
             <see cref="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})"/> and <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/> may be called from any thread. Calls before
             <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> or after <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> are ignored.
             </para>
@@ -421,6 +467,24 @@
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.LevelFailEvent">
             <summary>The recommended event for failing a level, with <c>level</c> and optional <c>reason</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.AttemptProp">
+            <summary>
+            The property the SDK adds to each level event: the start's number among the install's starts of the
+            level, from 1. An outcome carries its start's number, 0 before any start.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.PassesProp">
+            <summary>
+            The property the SDK adds to each level event: the install's completes of the level before it. Above 0
+            on a start is a replay of a level already passed.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.MaxCountedLevels">
+            <summary>
+            The most distinct levels the SDK counts. A level event of a further level is sent without
+            <see cref="F:HintDotSdk.Core.HintDotClient.AttemptProp"/> and <see cref="F:HintDotSdk.Core.HintDotClient.PassesProp"/>, with one warning.
+            </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.HeartbeatEvent">
             <summary>The name of the SDK's keep-alive event.</summary>
@@ -485,7 +549,9 @@
             while the SDK holds it unfocused or paused marks it active again (a <c>heartbeat</c> with
             <c>focused: true</c>): the game is being played, whatever focus the engine last reported.
             The level events (<see cref="F:HintDotSdk.Core.HintDotClient.LevelStartEvent"/>, <see cref="F:HintDotSdk.Core.HintDotClient.LevelCompleteEvent"/>,
-            <see cref="F:HintDotSdk.Core.HintDotClient.LevelFailEvent"/>) are sent with the next <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/>, the others at the send interval.
+            <see cref="F:HintDotSdk.Core.HintDotClient.LevelFailEvent"/>) are sent with the next <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/>, the others at the send interval,
+            and carry the install's counts of their <c>level</c> (<see cref="F:HintDotSdk.Core.HintDotClient.AttemptProp"/>, <see cref="F:HintDotSdk.Core.HintDotClient.PassesProp"/>)
+            in place of any the game gave.
             </summary>
             <param name="name">the event name</param>
             <param name="props">custom properties, may be <c>null</c>. Copied, so the caller may reuse it</param>
@@ -498,7 +564,18 @@
             <see cref="F:HintDotSdk.Core.ErrorFilter.MaxPerSession"/> distinct ones. The type and message
             are cut to <see cref="F:HintDotSdk.Core.EventRules.MaxValueLength"/> characters, the stack (sent in its own
             field, not as a property) to <see cref="F:HintDotSdk.Core.EventRules.MaxStackLength"/>. Ignored when
-            <see cref="F:HintDotSdk.Core.HintDotConfig.ReportErrors"/> is off.
+            <see cref="F:HintDotSdk.Core.HintDotConfig.ReportLevel"/> is <see cref="F:HintDotSdk.Core.HintDotReportLevel.None"/>.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.ReportLog(HintDotSdk.Core.HintDotLogType,System.String,System.String)">
+            <summary>
+            Queues a line of the game's log when <see cref="F:HintDotSdk.Core.HintDotConfig.ReportLevel"/> takes its kind: an
+            error or a failed assertion as an <c>error</c> event (type <c>LogError</c> or <c>LogAssert</c>), a warning
+            as a <c>warning</c> event, any other line as a <c>log</c> event, each with its stack parsed into
+            <c>frames</c>. Once per type and masked message per session (<see cref="M:HintDotSdk.Core.ErrorFilter.AdmitLogged(System.String,System.String)"/>):
+            a line logged every frame is sent once. Logged errors share the cap of
+            <see cref="F:HintDotSdk.Core.ErrorFilter.MaxPerSession"/> distinct ones with exceptions, warnings and other lines have
+            one each. Cut as <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/> cuts.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)">
@@ -530,6 +607,27 @@
             queued nothing for <see cref="F:HintDotSdk.Core.HintDotClient.HeartbeatInterval"/> and the device is online, and sends when a
             send is due. Each call tells the freeze watch (<see cref="F:HintDotSdk.Core.HintDotHost.WatchHangs"/>) the main thread
             is alive, so call it from the main thread only.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Frame">
+            <summary>
+            Counts one rendered frame of the open session. Call it once per frame from the main thread, before
+            <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/>. Does nothing when <see cref="F:HintDotSdk.Core.HintDotConfig.CollectFps"/> is off. A frame while the game
+            is unfocused, paused or loading (<see cref="M:HintDotSdk.Core.HintDotClient.SetLoading(System.Boolean)"/>) leaves its second out.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.SetLoading(System.Boolean)">
+            <summary>
+            Marks a load the game blocks on, such as a scene load: <c>true</c> before it, <c>false</c> after it.
+            The seconds with any loading in them are left out of the frame rate. Optional: a game that never calls
+            it is measured whole.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.SetQuality(System.String)">
+            <summary>
+            The game's quality level by name (<c>QualitySettings.names</c>), sent on <c>session_end</c> beside the
+            frame rate, so it can be told apart by quality. The last one handed in before the end is sent. Cut to the
+            server's value length. <c>null</c> or empty sends none.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.OnFocus(System.Boolean)">
@@ -571,6 +669,41 @@
             game, which needs a consent-free legal basis, never a fallback after a player's refusal.
             </summary>
         </member>
+        <member name="T:HintDotSdk.Core.HintDotReportLevel">
+            <summary>
+            What the client reports of the game's faults and log. Each level sends what the ones before it send.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotReportLevel.None">
+            <summary>Nothing: no exception and no log line.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotReportLevel.Exceptions">
+            <summary>Unhandled exceptions only, no log lines.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotReportLevel.Errors">
+            <summary>Adds logged errors and failed assertions, as <c>error</c> events.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotReportLevel.Warnings">
+            <summary>Adds warnings, as <c>warning</c> events.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotReportLevel.Logs">
+            <summary>Adds every other log line, as <c>log</c> events.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HintDotLogType">
+            <summary>The kind of a line of the game's log, as the engine names it.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotLogType.Error">
+            <summary>A logged error: an <c>error</c> event of type <c>LogError</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotLogType.Assert">
+            <summary>A failed assertion: an <c>error</c> event of type <c>LogAssert</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotLogType.Warning">
+            <summary>A warning: a <c>warning</c> event.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotLogType.Log">
+            <summary>Any other line: a <c>log</c> event.</summary>
+        </member>
         <member name="T:HintDotSdk.Core.HintDotConfig">
             <summary>What the developer configures and what the game reports about itself.</summary>
         </member>
@@ -607,13 +740,24 @@
         <member name="F:HintDotSdk.Core.HintDotConfig.Debug">
             <summary>True in the Editor and development builds: hidden in reports, sent every 2 seconds.</summary>
         </member>
-        <member name="F:HintDotSdk.Core.HintDotConfig.ReportErrors">
-            <summary>Whether unhandled exceptions become <c>error</c> events.</summary>
+        <member name="F:HintDotSdk.Core.HintDotConfig.ReportLevel">
+            <summary>
+            What <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.ReportLog(HintDotSdk.Core.HintDotLogType,System.String,System.String)"/> send.
+            <see cref="F:HintDotSdk.Core.HintDotReportLevel.None"/> sends nothing, <see cref="F:HintDotSdk.Core.HintDotReportLevel.Exceptions"/> only
+            exceptions. Default <see cref="F:HintDotSdk.Core.HintDotReportLevel.Warnings"/>: exceptions, errors, failed assertions and
+            warnings, no other lines.
+            </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotConfig.VerboseLog">
             <summary>
             True to tell <see cref="M:HintDotSdk.Core.ILog.Info(System.String)"/> about every event queued, held or dropped and every send's
             outcome, in any build. Off by default: warnings only.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.CollectFps">
+            <summary>
+            Whether <see cref="M:HintDotSdk.Core.HintDotClient.Frame"/> counts frames, so <c>session_end</c> carries the session's
+            frame rate. On by default: one counter per frame on the main thread.
             </summary>
         </member>
         <member name="T:HintDotSdk.Core.HintDotHost">
@@ -976,6 +1120,15 @@
             device time UTC. <c>null</c> otherwise.
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.FrameSeconds">
+            <summary>
+            The seconds of play by frames counted in each (<see cref="M:HintDotSdk.Core.FrameStats.Histogram"/>), so a recovered
+            session sends its frame rate. <c>null</c> when none were counted.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.Quality">
+            <summary>The game's quality level as last handed in (<see cref="M:HintDotSdk.Core.HintDotClient.SetQuality(System.String)"/>). <c>null</c> when none was.</summary>
+        </member>
         <member name="T:HintDotSdk.Core.SdkState">
             <summary>What the SDK keeps between launches in <c>state.json</c>.</summary>
         </member>
@@ -1015,6 +1168,22 @@
         </member>
         <member name="F:HintDotSdk.Core.SdkState.Session">
             <summary>The open session, or <c>null</c> when the last one ended properly.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.Levels">
+            <summary>
+            The install's counts per level, by the <c>level</c> property as text: what <c>attempt</c> and
+            <c>passes</c> on the level events are made of. At most <see cref="F:HintDotSdk.Core.HintDotClient.MaxCountedLevels"/>.
+            Never <c>null</c>.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.LevelCount">
+            <summary>One level's counts on this install.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.LevelCount.Starts">
+            <summary>The <c>level_start</c> events sent for the level.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.LevelCount.Passes">
+            <summary>The <c>level_complete</c> events sent for the level.</summary>
         </member>
         <member name="T:HintDotSdk.Core.SendAction">
             <summary>What to do with a batch after a send attempt.</summary>

@@ -4,8 +4,11 @@ using UnityEngine;
 namespace HintDotSdk
 {
     /// <summary>
-    /// Turns unhandled exceptions from Unity's log (<c>Application.logMessageReceivedThreaded</c>, type
-    /// <c>Exception</c>) into <see cref="HintDotClient.ReportError"/> calls. Listens on every thread.
+    /// Turns Unity's log (<c>Application.logMessageReceivedThreaded</c>) into the client's reports: an unhandled
+    /// exception into <see cref="HintDotClient.ReportError"/>, an error, a failed assertion, a warning or any
+    /// other line into <see cref="HintDotClient.ReportLog"/>, which sends it when
+    /// <see cref="HintDotSettings.ReportLevel"/> takes it. The SDK's own lines (<see cref="UnityLog.Prefix"/>)
+    /// are never sent. Listens on every thread.
     /// </summary>
     internal sealed class ErrorHook
     {
@@ -28,13 +31,36 @@ namespace HintDotSdk
 
         private void OnLog(string condition, string stackTrace, LogType type)
         {
-            if (type != LogType.Exception)
+            string text = condition ?? string.Empty;
+            if (type == LogType.Exception)
+            {
+                Split(text, out string exceptionType, out string message);
+                client.ReportError(exceptionType, message, stackTrace);
+                return;
+            }
+
+            if (text.StartsWith(UnityLog.Prefix, System.StringComparison.Ordinal))
             {
                 return;
             }
 
-            Split(condition ?? string.Empty, out string exceptionType, out string message);
-            client.ReportError(exceptionType, message, stackTrace);
+            client.ReportLog(LogTypeOf(type), text, stackTrace);
+        }
+
+        /* Unity's log type as the client names it. */
+        internal static HintDotLogType LogTypeOf(LogType type)
+        {
+            switch (type)
+            {
+                case LogType.Error:
+                    return HintDotLogType.Error;
+                case LogType.Assert:
+                    return HintDotLogType.Assert;
+                case LogType.Warning:
+                    return HintDotLogType.Warning;
+                default:
+                    return HintDotLogType.Log;
+            }
         }
 
         /* Unity writes an exception as "NullReferenceException: Object reference not set ...". */

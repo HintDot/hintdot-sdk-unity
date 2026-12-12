@@ -10,6 +10,12 @@ namespace HintDotSdk
     /// </summary>
     public sealed class UnityLog : ILog
     {
+        /// <summary>
+        /// What starts every line the SDK writes to the console, so <see cref="ErrorHook"/> never sends the SDK's
+        /// own lines back as the game's.
+        /// </summary>
+        public const string Prefix = "[HintDot] ";
+
         private readonly bool warnings;
 
         /// <param name="warnings">false discards every warning</param>
@@ -23,14 +29,14 @@ namespace HintDotSdk
         {
             if (warnings)
             {
-                Debug.LogWarning("[HintDot] " + message);
+                Debug.LogWarning(Prefix + message);
             }
         }
 
         /// <inheritdoc />
         public void Info(string message)
         {
-            Debug.Log("[HintDot] " + message);
+            Debug.Log(Prefix + message);
         }
     }
 }

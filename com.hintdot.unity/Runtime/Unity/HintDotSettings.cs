@@ -41,9 +41,17 @@ namespace HintDotSdk
                  "Anonymous: every player from the start, never an identifier.")]
         public HintDotMode Mode = HintDotMode.Full;
 
-        /// <summary>Whether unhandled exceptions become <c>error</c> events.</summary>
-        [Tooltip("Send unhandled exceptions as error events.")]
-        public bool ReportErrors = true;
+        /// <summary>
+        /// What is sent of Unity's exceptions and log, each level with what the ones before it send:
+        /// <see cref="HintDotReportLevel.None"/> (nothing), <see cref="HintDotReportLevel.Exceptions"/> (unhandled
+        /// exceptions), <see cref="HintDotReportLevel.Errors"/> (adds <c>Debug.LogError</c>, failed assertions and
+        /// Unity's own errors), <see cref="HintDotReportLevel.Warnings"/> (adds warnings, the default) or
+        /// <see cref="HintDotReportLevel.Logs"/> (adds every <c>Debug.Log</c>). Each distinct line is sent once per
+        /// session.
+        /// </summary>
+        [Tooltip("What is sent: None, Exceptions, Errors (adds logged errors), Warnings (adds warnings) or Logs " +
+                 "(every line). Each distinct line once per session.")]
+        public HintDotReportLevel ReportLevel = HintDotReportLevel.Warnings;
 
         /// <summary>
         /// Logs every event queued, held or dropped and every send's outcome to the console, in any build where it
@@ -51,5 +59,12 @@ namespace HintDotSdk
         /// </summary>
         [Tooltip("Log every queued event and every send to the console, in any build. Off: warnings only.")]
         public bool VerboseLog;
+
+        /// <summary>
+        /// Whether each session's frame rate and quality level are sent with its end: the frames of each second of
+        /// play are counted, one counter per frame on the main thread. On by default. Never counted in the Editor.
+        /// </summary>
+        [Tooltip("Send each session's frame rate with its end. Never counted in the Editor.")]
+        public bool CollectFps = true;
     }
 }
