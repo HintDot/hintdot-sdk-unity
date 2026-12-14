@@ -17,7 +17,7 @@ namespace HintDotSdk
         public static Dictionary<string, object> Read()
         {
             var props = new Dictionary<string, object>();
-            Put(props, "os_version", SystemInfo.operatingSystem);
+            Put(props, "os_version", OsVersions.Of(SystemInfo.operatingSystem));
             Put(props, "cpu", SystemInfo.processorType);
             Put(props, "cpu_cores", SystemInfo.processorCount);
             Put(props, "ram_mb", SystemInfo.systemMemorySize);

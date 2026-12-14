@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Android version without the firmware build:** `os_version` is `Android 14 (API 34)`, as the Flutter SDK sends,
+  not `Android OS 14 / API-34 (UP1A.231005.007/A528BXXSBGYI3)`. One Android version is one row in reports again.
+
 ## 0.1.0-rc.5
 
 Changes since rc.4, with HintDot.Core 0.1.0-rc.4:
