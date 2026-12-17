@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+- **Nothing before the player answers** (with the next HintDot.Core): full mode no longer keeps events in memory until
+  the consent answer. They are dropped, and `SetConsent(true)` starts the install's first session at that moment.
+  Ask before the game starts. `HintDot.Status()` has no `Held` count.
 - **Android version without the firmware build:** `os_version` is `Android 14 (API 34)`, as the Flutter SDK sends,
   not `Android OS 14 / API-34 (UP1A.231005.007/A528BXXSBGYI3)`. One Android version is one row in reports again.
+- **Calls before `Init` keep their order:** an event tracked before `SetConsent(true)` is dropped, as after `Init`.
+  An opt-out before `Init` still wins over the rest.
 
 ## 0.1.0-rc.5
 

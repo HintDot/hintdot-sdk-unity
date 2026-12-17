@@ -76,7 +76,7 @@ namespace HintDotSdk
         }
 
         /// <summary>
-        /// What is queued and held and how sending goes, for a debug overlay: the default value before
+        /// What is queued and how sending goes, for a debug overlay: the default value before
         /// <see cref="Init"/> and when the build has no key. Reads the queue folder, so call
         /// it about once a second, not every frame. Any thread, never throws.
         /// </summary>
@@ -238,10 +238,10 @@ namespace HintDotSdk
 
         /// <summary>
         /// Records the player's answer from the game's consent dialog. It is stored, so later launches keep it.
-        /// In full mode the events before the answer are held in memory only: <c>true</c> sends them under a new
-        /// install id with <c>first_launch</c> and collects from then on, <c>false</c> drops them (or the install id
-        /// and its queue after an earlier <c>true</c>) and stops collecting. In anonymous mode the answer changes
-        /// nothing sent.
+        /// In full mode nothing is collected before the answer: <c>true</c> makes a new install id and starts its
+        /// first session then, with <c>first_launch</c>, <c>false</c> deletes the install id and its queue after an
+        /// earlier <c>true</c> and stops collecting. Ask before the game starts: what the player does before the
+        /// answer is not sent. In anonymous mode the answer changes nothing sent.
         /// </summary>
         public static void SetConsent(bool granted)
         {

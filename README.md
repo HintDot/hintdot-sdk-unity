@@ -42,7 +42,7 @@ using HintDotSdk;
 HintDot.LevelStart("cave");
 HintDot.LevelComplete("cave", timeSec: 312);
 HintDot.Track("item_bought", new Dictionary<string, object> { ["item"] = "sword", ["price"] = 120 });
-HintDot.SetConsent(true);   // full mode: nothing sent before this, an install id after
+HintDot.SetConsent(true);   // full mode: nothing collected before this, the session starts here
 HintDot.SetOptOut(true);    // "do not count me" in the settings: nothing is sent at all
 HintDot.SetLoading(true);   // before a scene load, false after it: left out of the frame rate
 ```
@@ -60,9 +60,9 @@ has a button per call and starts the SDK from that asset, with the verbose log o
 
 ## Debugging
 
-- `VerboseLog` in the settings logs every event queued, held or dropped and every send's outcome to the
+- `VerboseLog` in the settings logs every event queued or dropped and every send's outcome to the
   console, in any build where it is on. Off by default.
-- `HintDot.Status()` returns the events queued and held, the last send's HTTP status and time, the next
+- `HintDot.Status()` returns the events queued, the last send's HTTP status and time, the next
   try during a backoff, and a stop for an unknown key. It reads the queue folder: call it about once a
   second. The sample menu shows it at the top.
 

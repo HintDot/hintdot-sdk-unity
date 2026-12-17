@@ -71,7 +71,7 @@ namespace HintDotSdk.Samples
                 GUILayout.Label("Not started: fill DebugApiKey in HintDotSampleSettings, see the console.");
             }
 
-            GUILayout.Label("Queued: " + status.Queued + "   Held: " + status.Held);
+            GUILayout.Label("Queued: " + status.Queued);
             GUILayout.Label(Sending(status.Sending));
 
             if (GUILayout.Button("Consent: yes"))
