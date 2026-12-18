@@ -33,7 +33,8 @@
         <member name="M:HintDotSdk.Core.CrashLog.Scrub(System.String)">
             <summary>
             <paramref name="text"/> with every absolute path cut to its last part
-            (<c>C:\Users\name\Game\file.cpp</c> becomes <c>file.cpp</c>).
+            (<c>C:\Users\name\Game\file.cpp</c> and <c>/media/name/Game/file.cpp</c> become <c>file.cpp</c>), a
+            <c>file://</c> URL too, and every other URL without its query and fragment, which may hold a token.
             </summary>
         </member>
         <member name="T:HintDotSdk.Core.CrashReports">
@@ -58,7 +59,7 @@
             <summary>Where and how a <see cref="T:HintDotSdk.Core.Dispatcher"/> sends.</summary>
         </member>
         <member name="F:HintDotSdk.Core.DispatcherSettings.Url">
-            <summary>The ingestion URL, <c>…/api/v1/events</c>.</summary>
+            <summary>The ingestion URL, <c>…/v1/events</c>.</summary>
         </member>
         <member name="F:HintDotSdk.Core.DispatcherSettings.ApiKey">
             <summary>The app's ingestion key.</summary>
@@ -66,14 +67,17 @@
         <member name="F:HintDotSdk.Core.DispatcherSettings.Sdk">
             <summary>The SDK and its version, <c>unity/0.1.0</c>: marks the batch as an SDK's.</summary>
         </member>
-        <member name="F:HintDotSdk.Core.DispatcherSettings.Debug">
-            <summary>True for the Editor and development builds: the server hides them in reports.</summary>
-        </member>
         <member name="F:HintDotSdk.Core.DispatcherSettings.Interval">
             <summary>How often to look for queued batches while nothing else asks for a send.</summary>
         </member>
         <member name="F:HintDotSdk.Core.DispatcherSettings.Verbose">
             <summary>True to tell <see cref="M:HintDotSdk.Core.ILog.Info(System.String)"/> each send's outcome and going offline.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.DataEpoch">
+            <summary>
+            Told the app's data epoch (<c>data_epoch</c>, epoch milliseconds) each accepted batch's answer names, outside
+            the dispatcher's lock and on the thread the answer came on. <c>null</c> to ignore it.
+            </summary>
         </member>
         <member name="T:HintDotSdk.Core.Dispatcher">
             <summary>
@@ -81,7 +85,7 @@
             <see cref="T:HintDotSdk.Core.SendPolicy"/> to each answer.
             </summary>
             <remarks>
-            Driven by <see cref="M:HintDotSdk.Core.Dispatcher.Tick"/>, which the Unity layer calls from the main thread, because
+            Driven by <see cref="M:HintDotSdk.Core.Dispatcher.Tick(System.Boolean)"/>, which the Unity layer calls from the main thread, because
             <c>UnityWebRequest</c> lives there. The batch envelope is built at each attempt, so
             <c>sent_at</c> is always that attempt's device time: a time kept from an earlier attempt would
             make the server shift every event forward by the gap between the two. Thread-safe.
@@ -106,22 +110,38 @@
         <member name="P:HintDotSdk.Core.Dispatcher.State">
             <summary>The last answer, a running backoff and a stop, as one consistent snapshot.</summary>
         </member>
-        <member name="M:HintDotSdk.Core.Dispatcher.Tick">
+        <member name="F:HintDotSdk.Core.Dispatcher.MaxHeld">
+            <summary>The most events <see cref="M:HintDotSdk.Core.Dispatcher.Hold(System.String)"/> keeps. A further one drops the oldest.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.Dispatcher.Tick(System.Boolean)">
             <summary>
             Starts an attempt when one is due: the interval has passed or <see cref="M:HintDotSdk.Core.Dispatcher.Flush"/> was
-            called, no backoff is running, no request is in flight, and the device is online. Seals the
-            batch being filled first, so the newest events go too.
+            called, no backoff is running, no request is in flight, and the device is online. An event held in
+            memory (<see cref="M:HintDotSdk.Core.Dispatcher.Hold(System.String)"/>) goes first, alone. Else seals the batch being filled, so the newest events go
+            too, and sends the oldest batch.
             </summary>
+            <param name="heldOnly">true to send only what <see cref="M:HintDotSdk.Core.Dispatcher.Hold(System.String)"/> keeps and leave the queue alone</param>
         </member>
         <member name="M:HintDotSdk.Core.Dispatcher.Flush">
             <summary>
-            Makes the next <see cref="M:HintDotSdk.Core.Dispatcher.Tick"/> that may send do so without waiting for the interval: at once,
+            Makes the next <see cref="M:HintDotSdk.Core.Dispatcher.Tick(System.Boolean)"/> that may send do so without waiting for the interval: at once,
             after the answer to a request in flight, at the end of a running backoff (the server asked for
             the pause), or when the device is back online.
             </summary>
         </member>
+        <member name="M:HintDotSdk.Core.Dispatcher.Hold(System.String)">
+            <summary>
+            Keeps one event line in memory only, never on disk, and sends it at the next <see cref="M:HintDotSdk.Core.Dispatcher.Tick(System.Boolean)"/> that may
+            send, before the queue. A failed send keeps it for the next try while the game runs. Past
+            <see cref="F:HintDotSdk.Core.Dispatcher.MaxHeld"/> the oldest is dropped with a warning.
+            </summary>
+            <param name="json">one JSON object without line breaks (<see cref="M:HintDotSdk.Core.HintDotEvent.ToJson"/>)</param>
+        </member>
         <member name="M:HintDotSdk.Core.Dispatcher.Reset">
-            <summary>Forgets the backoff and a pending <see cref="M:HintDotSdk.Core.Dispatcher.Flush"/>: the queue was cleared, there is nothing to send.</summary>
+            <summary>
+            Forgets the backoff and a pending <see cref="M:HintDotSdk.Core.Dispatcher.Flush"/>: the queue was cleared, there is nothing to send. Events
+            held in memory (<see cref="M:HintDotSdk.Core.Dispatcher.Hold(System.String)"/>) stay.
+            </summary>
         </member>
         <member name="T:HintDotSdk.Core.ErrorFilter">
             <summary>
@@ -220,8 +240,8 @@
         <member name="M:HintDotSdk.Core.EventQueue.IsEssential(System.String)">
             <summary>
             True for the events the size cap never drops (<c>session_start</c>, <c>session_end</c>,
-            <c>crash</c>): retention, session length and crashes are built from them, and they are a few
-            small lines a session.
+            <c>crash</c>, a player's <c>feedback</c>): retention, session length and crashes are built from them, a
+            message is what the player chose to send, and they are a few small lines a session.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.EventQueue.Append(System.String,System.Boolean)">
@@ -300,7 +320,7 @@
             <summary>A sealed batch read for sending.</summary>
         </member>
         <member name="F:HintDotSdk.Core.QueuedFile.Name">
-            <summary>The file name inside the queue folder.</summary>
+            <summary>The file name inside the queue folder. <c>null</c> for an event the dispatcher holds in memory.</summary>
         </member>
         <member name="F:HintDotSdk.Core.QueuedFile.Lines">
             <summary>The readable event lines, in the order they were queued. Never empty.</summary>
@@ -339,6 +359,55 @@
         </member>
         <member name="M:HintDotSdk.Core.EventRules.Cut(System.String,System.Int32)">
             <summary><paramref name="text"/> cut to <paramref name="max"/> characters. <c>null</c> stays <c>null</c>.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.FeedbackRules">
+            <summary>
+            The server's rules for a player's message (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/>), checked before it is
+            sent, so a mistake shows as a warning in the developer's console.
+            </summary>
+            <remarks>Thread-safe: no shared state.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.FeedbackRules.EventName">
+            <summary>The name of the event a message is sent as.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.FeedbackRules.CategoryProp">
+            <summary>The property a message's category is sent in.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.FeedbackRules.Bug">
+            <summary>A bug report.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.FeedbackRules.Other">
+            <summary>Any other message.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.FeedbackRules.MaxTextLength">
+            <summary>A message's text is kept to at most this many characters. A longer one is cut.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.FeedbackRules.MaxPerMinute">
+            <summary>The most messages one running game sends in any minute. More are dropped.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.FeedbackRules.Categories">
+            <summary>The categories the server knows: <see cref="F:HintDotSdk.Core.FeedbackRules.Bug"/> and <see cref="F:HintDotSdk.Core.FeedbackRules.Other"/>.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.FeedbackRules.Text(System.String,System.Boolean@)">
+            <summary>
+            The text as it is sent: cut to <see cref="F:HintDotSdk.Core.FeedbackRules.MaxTextLength"/>, never inside a surrogate pair.
+            <c>null</c> when it is <c>null</c>, empty or only white space, which is not sent.
+            </summary>
+            <param name="text">what the player wrote</param>
+            <param name="cut">true when the text was longer and was cut</param>
+        </member>
+        <member name="M:HintDotSdk.Core.FeedbackRules.IsCategory(System.String)">
+            <summary>True for <c>null</c> (no category) and for each of <see cref="F:HintDotSdk.Core.FeedbackRules.Categories"/>.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.FeedbackRules.Props(System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.String@)">
+            <summary>
+            The properties a message is sent with: the game's own, checked by <see cref="T:HintDotSdk.Core.EventRules"/>, and the
+            category. A <see cref="F:HintDotSdk.Core.FeedbackRules.CategoryProp"/> among the game's is replaced by the category given, or removed when
+            none is. Properties that break the rules are left out, so the text still goes.
+            </summary>
+            <param name="category">a category of <see cref="F:HintDotSdk.Core.FeedbackRules.Categories"/>, or <c>null</c></param>
+            <param name="props">the game's properties, may be <c>null</c></param>
+            <param name="problem">a sentence for the developer when the game's properties were left out, else <c>null</c></param>
         </member>
         <member name="T:HintDotSdk.Core.FrameStats">
             <summary>
@@ -425,13 +494,14 @@
             Call <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> once, then <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/> every frame or so from the main thread,
             and <see cref="M:HintDotSdk.Core.HintDotClient.OnFocus(System.Boolean)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.OnPause(System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> as Unity reports them.
             <see cref="M:HintDotSdk.Core.HintDotClient.Frame"/> once per rendered frame counts the frame rate.
-            <see cref="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})"/> and <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/> may be called from any thread. Calls before
+            <see cref="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})"/>, <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)"/> may be
+            called from any thread. Calls before
             <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> or after <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> are ignored.
             </para>
             <para>
-            Full mode waits for the player's answer: until <see cref="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)"/> the events are held in memory only,
-            nothing is written to disk or sent. <c>true</c> sends what was held under a new install id and collects from
-            then on. <c>false</c> drops what was held, or the id and its queue after an earlier <c>true</c>, and stops
+            Full mode collects nothing until the player answers <see cref="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)"/>: events before the answer are
+            dropped, nothing is kept in memory, written to disk or sent. <c>true</c> makes a new install id and starts a
+            session with it. <c>false</c> deletes the id and its queue after an earlier <c>true</c>, and stops
             collecting. Anonymous mode collects from <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> without an identifier, whatever the answer.
             <see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/> with <c>true</c> stops all collection in either mode.
             </para>
@@ -496,14 +566,6 @@
             the crashed run's stack and last log lines.
             </summary>
         </member>
-        <member name="F:HintDotSdk.Core.HintDotClient.MaxHeld">
-            <summary>
-            The most events full mode holds in memory while it waits for the player's answer. Later ones are dropped
-            with one warning, except <c>session_start</c>, <c>session_end</c> and <c>crash</c>: without them a "yes"
-            would send sessions with no start or end and number them wrong. At one <c>heartbeat</c> a
-            <see cref="F:HintDotSdk.Core.HintDotClient.HeartbeatInterval"/> that is hours of play.
-            </summary>
-        </member>
         <member name="M:HintDotSdk.Core.HintDotClient.#ctor(HintDotSdk.Core.HintDotConfig,HintDotSdk.Core.HintDotHost)">
             <exception cref="T:System.ArgumentException">the key, endpoint, data folder or transport is missing</exception>
         </member>
@@ -524,7 +586,7 @@
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.Status">
             <summary>
-            What is queued and held and how sending goes. Reads the queue folder, so call it at most a few times a
+            What is queued and how sending goes. Reads the queue folder, so call it at most a few times a
             second, not every frame. Any thread.
             </summary>
         </member>
@@ -536,7 +598,8 @@
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.Start">
             <summary>
-            Loads the stored state and, unless the player opted out, ends a session the previous run left open
+            Loads the stored state and, unless the player opted out, said no, or has not answered in full mode, ends a
+            session the previous run left open
             (<c>reason: recovered</c>, with its <c>cause</c>: <c>crash</c> when
             <see cref="F:HintDotSdk.Core.HintDotHost.CrashFolder"/> holds a crash report written since it started, <c>hang</c> when
             the game was frozen at the end, else <c>unknown</c>) and starts a new one. Idempotent.
@@ -578,13 +641,54 @@
             one each. Cut as <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/> cuts.
             </summary>
         </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)">
+            <summary>
+            Sends a message the player wrote in the game's own form, with the category the player picked. It goes at once,
+            without waiting for the send interval: a player often quits right after writing.
+            </summary>
+            <remarks>
+            <para>
+            With the player's consent, or in anonymous mode, it is an event of the open session like any other: it carries
+            the install id or the anonymous id, the session and the next number in it, and waits in the queue on disk
+            while offline. Without consent (full mode before the answer, after a "no", after <see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/>) it is
+            still sent, because the player asked to send it, but as the message alone: no install id, anonymous id,
+            session or session number, and nothing else is collected because of it. Such a message is held in memory
+            only, never on disk, and a failed send is tried again while the game runs.
+            </para>
+            <para>
+            <paramref name="attachDetails"/> is the player's answer to the form's "Attach technical details" check, off
+            unless the player ticks it. On, the message carries the last <see cref="F:HintDotSdk.Core.LogTail.MaxLength"/> characters of the
+            game's log (<see cref="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)"/>), every absolute path cut to its file name. Without consent it also adds
+            the game's version, platform and engine, which the message otherwise goes without.
+            </para>
+            <para>
+            Checked on the device, each with a warning and never an exception: a <c>null</c>, empty or blank text is not
+            sent. A text over <see cref="F:HintDotSdk.Core.FeedbackRules.MaxTextLength"/> characters is sent cut. A category other than
+            <see cref="F:HintDotSdk.Core.FeedbackRules.Bug"/> or <see cref="F:HintDotSdk.Core.FeedbackRules.Other"/> is left out, the text still goes.
+            Properties that break <see cref="T:HintDotSdk.Core.EventRules"/> are left out. More than <see cref="F:HintDotSdk.Core.FeedbackRules.MaxPerMinute"/>
+            messages in a minute are dropped.
+            </para>
+            </remarks>
+            <param name="text">what the player wrote</param>
+            <param name="category"><see cref="F:HintDotSdk.Core.FeedbackRules.Bug"/>, <see cref="F:HintDotSdk.Core.FeedbackRules.Other"/> or <c>null</c></param>
+            <param name="props">the game's own properties (the level, a save slot), may be <c>null</c>. Copied</param>
+            <param name="attachDetails">true when the player chose to attach technical details</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)">
+            <summary>
+            Keeps one line of the game's log in memory for a message that attaches it (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/>): the
+            last <see cref="F:HintDotSdk.Core.LogTail.MaxLength"/> characters, every absolute path cut to its file name. Never written to
+            disk or sent otherwise. The engine layer feeds every line, whatever <see cref="F:HintDotSdk.Core.HintDotConfig.ReportLevel"/>
+            sends as events.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)">
             <summary>
             Records the player's answer. It is stored, so later launches keep it. In full mode <c>true</c> gives the
-            install a new id: the events held since launch are queued under it, the open session goes on, and
-            <c>first_launch</c> follows. After an earlier <c>false</c> it starts a new session as a new install.
-            <c>false</c> drops the held events, or the id with every queued event and the open session after an
-            earlier <c>true</c>, sends nothing (no <c>session_end</c>) and stops collecting, on later launches too.
+            install a new id and starts its first session, with <c>session_start</c> and <c>first_launch</c>: nothing
+            from before the answer is sent. After an earlier <c>false</c> it is a new install the same way.
+            <c>false</c> deletes the id with every queued event and the open session after an earlier <c>true</c>,
+            sends nothing (no <c>session_end</c>) and stops collecting, on later launches too.
             In anonymous mode the answer is stored and changes nothing sent. Repeating the current answer does
             nothing, and so does any answer while the player has opted out (<see cref="M:HintDotSdk.Core.HintDotClient.SetOptOut(System.Boolean)"/>).
             </summary>
@@ -594,7 +698,7 @@
             The player's "do not count me", for a game's settings or privacy screen rather than the consent
             dialog: the objection anonymous mode must allow. In full mode a <c>false</c> answer to
             <see cref="M:HintDotSdk.Core.HintDotClient.SetConsent(System.Boolean)"/> already stops collecting.
-            <c>true</c> deletes the held events, the queue, the install id, the consent answer and the open session
+            <c>true</c> deletes the queue, the install id, the consent answer and the open session
             without sending a <c>session_end</c>, and stops all collection, on later launches too. <c>false</c>
             starts again with a new session, as on a first launch with no answer. Repeating the current choice does
             nothing.
@@ -738,7 +842,7 @@
             <summary>The engine's version as it reports it (<c>Application.unityVersion</c>), sent on every event.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotConfig.Debug">
-            <summary>True in the Editor and development builds: hidden in reports, sent every 2 seconds.</summary>
+            <summary>True in the Editor and development builds: queued events are sent every 2 seconds. Stays on the device.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotConfig.ReportLevel">
             <summary>
@@ -750,7 +854,7 @@
         </member>
         <member name="F:HintDotSdk.Core.HintDotConfig.VerboseLog">
             <summary>
-            True to tell <see cref="M:HintDotSdk.Core.ILog.Info(System.String)"/> about every event queued, held or dropped and every send's
+            True to tell <see cref="M:HintDotSdk.Core.ILog.Info(System.String)"/> about every event queued or dropped and every send's
             outcome, in any build. Off by default: warnings only.
             </summary>
         </member>
@@ -815,7 +919,7 @@
         <member name="T:HintDotSdk.Core.HintDotEvent">
             <summary>
             One event as the SDK queues and sends it: an object of the server's
-            <c>POST /api/v1/events</c> <c>events</c> array.
+            <c>POST /v1/events</c> <c>events</c> array.
             </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotEvent.EventId">
@@ -837,16 +941,19 @@
             </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotEvent.SessionId">
-            <summary>The SDK session the event belongs to.</summary>
+            <summary>
+            The SDK session the event belongs to. <c>null</c> only for a player's message sent without consent, and then
+            neither it nor <see cref="F:HintDotSdk.Core.HintDotEvent.Seq"/> is sent.
+            </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotEvent.Seq">
             <summary>The event's number within its session, from 0.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotEvent.AppVersion">
-            <summary>The game's version. Empty when unknown.</summary>
+            <summary>The game's version. Empty when unknown. <c>null</c> is not sent.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotEvent.Platform">
-            <summary>The platform tag (<c>windows</c>, <c>macos</c>, <c>linux</c>).</summary>
+            <summary>The platform tag (<c>windows</c>, <c>macos</c>, <c>linux</c>). <c>null</c> is not sent.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotEvent.Engine">
             <summary>The game engine's name (<c>unity</c>). Empty when unknown, and then not sent.</summary>
@@ -881,6 +988,20 @@
             <see cref="F:HintDotSdk.Core.CrashLog.MaxLogLength"/> characters. <c>null</c> or empty otherwise, and then not sent.
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.DataEpoch">
+            <summary>
+            The app's data epoch the event's level counts were made for (<see cref="F:HintDotSdk.Core.SdkState.DataEpoch"/>): the server
+            drops the counts when the app's data was deleted since. <c>null</c> for an event without them, or before the
+            SDK learned one, and then not sent.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Text">
+            <summary>
+            What the player wrote, for a <see cref="F:HintDotSdk.Core.FeedbackRules.EventName"/> message only, at most
+            <see cref="F:HintDotSdk.Core.FeedbackRules.MaxTextLength"/> characters. Its presence makes the event a message on the server.
+            <c>null</c> for every other event, and then not sent.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.HintDotEvent.ToJson">
             <summary>The event as one line of JSON, without a line break.</summary>
         </member>
@@ -896,13 +1017,10 @@
         <member name="F:HintDotSdk.Core.HintDotStatus.Queued">
             <summary>Events on disk or buffered, waiting to be sent.</summary>
         </member>
-        <member name="F:HintDotSdk.Core.HintDotStatus.Held">
-            <summary>Events held in memory until the player answers (full mode). Never sent without a yes.</summary>
-        </member>
         <member name="F:HintDotSdk.Core.HintDotStatus.Sending">
             <summary>The last send attempt, a running backoff and a stop.</summary>
         </member>
-        <member name="M:HintDotSdk.Core.HintDotStatus.#ctor(System.Int32,System.Int32,HintDotSdk.Core.SendState)">
+        <member name="M:HintDotSdk.Core.HintDotStatus.#ctor(System.Int32,HintDotSdk.Core.SendState)">
             <summary>A status with these values.</summary>
         </member>
         <member name="T:HintDotSdk.Core.IClock">
@@ -1017,6 +1135,31 @@
         </member>
         <member name="M:HintDotSdk.Core.JsonWriter.AppendString(System.Text.StringBuilder,System.String)">
             <summary>Appends <paramref name="value"/> as a quoted, escaped JSON string.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.LogTail">
+            <summary>
+            The game's last log lines, kept in memory for a player's message that attaches them
+            (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/>). Never written to disk, never sent otherwise.
+            </summary>
+            <remarks>
+            Every absolute path is cut to its file name as the line comes in (<see cref="M:HintDotSdk.Core.CrashLog.Scrub(System.String)"/>), so nothing
+            that may name the player is kept. Thread-safe.
+            </remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.LogTail.MaxLength">
+            <summary>The kept lines, at most this many characters together with their line breaks.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.LogTail.Add(System.String)">
+            <summary>
+            Keeps one line, dropping the oldest ones past <see cref="F:HintDotSdk.Core.LogTail.MaxLength"/>. A longer line keeps its end.
+            <c>null</c> and empty lines are ignored.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.LogTail.Text">
+            <summary>The kept lines, oldest first, one per line. Empty when none are kept.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.LogTail.Clear">
+            <summary>Forgets every kept line.</summary>
         </member>
         <member name="T:HintDotSdk.Core.CrashInfo">
             <summary>What a Windows minidump says about the crash it was written for.</summary>
@@ -1174,6 +1317,12 @@
             The install's counts per level, by the <c>level</c> property as text: what <c>attempt</c> and
             <c>passes</c> on the level events are made of. At most <see cref="F:HintDotSdk.Core.HintDotClient.MaxCountedLevels"/>.
             Never <c>null</c>.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SdkState.DataEpoch">
+            <summary>
+            The app's data epoch as the server last named it (<c>data_epoch</c> in its answer, epoch milliseconds):
+            the data <see cref="F:HintDotSdk.Core.SdkState.Levels"/> were counted for. <c>null</c> before the first answer that names one.
             </summary>
         </member>
         <member name="T:HintDotSdk.Core.LevelCount">
