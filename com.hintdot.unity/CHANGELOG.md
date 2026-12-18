@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Events go to `/v1/events`** (with the next HintDot.Core), not `/api/v1/events`. The endpoint stays
+  `https://api.hintdot.com`, and the service still accepts the old path from earlier versions.
 - **Player feedback** (with the next HintDot.Core): `HintDot.SendFeedback(text, HintDot.FeedbackBug, props,
   attachDetails)` sends a message the player wrote in the game's own form, at once. The game draws its form, with an
   "Attach technical details" check that is off until the player ticks it. Ticked, the message carries the last lines

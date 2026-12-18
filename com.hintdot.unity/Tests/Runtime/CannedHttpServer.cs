@@ -21,7 +21,7 @@ namespace HintDotSdk.Tests
         {
             listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
-            Url = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/api/v1/events";
+            Url = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/v1/events";
             thread = new Thread(() => Serve(status, headers)) { IsBackground = true };
             thread.Start();
         }
