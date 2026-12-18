@@ -10,8 +10,8 @@ namespace HintDotSdk
     /// <c>Resources/HintDotSettings</c> asset (<see cref="HintDotSettingsAsset"/>) or by <see cref="Init"/>.
     /// </summary>
     /// <remarks>
-    /// <see cref="Track"/>, the level calls, <see cref="SetConsent"/>, <see cref="SetOptOut"/> and <see cref="Flush"/> may be
-    /// called from any thread and never throw. Before <see cref="Init"/> they are held in memory
+    /// <see cref="Track"/>, the level calls, <see cref="SetConsent"/>, <see cref="SetOptOut"/>, <see cref="SendFeedback"/>
+    /// and <see cref="Flush"/> may be called from any thread and never throw. Before <see cref="Init"/> they are held in memory
     /// (at most 1000 events) and replayed when it runs, timed at that moment. After the game quits
     /// they are ignored.
     /// </remarks>
@@ -304,6 +304,49 @@ namespace HintDotSdk
             }
 
             current?.SetLoading(loading);
+        }
+
+        /// <summary>A bug report, for <see cref="SendFeedback"/>.</summary>
+        public const string FeedbackBug = FeedbackRules.Bug;
+
+        /// <summary>Any other message, for <see cref="SendFeedback"/>.</summary>
+        public const string FeedbackOther = FeedbackRules.Other;
+
+        /// <summary>
+        /// Sends a message the player wrote in the game's own feedback form, at once rather than at the send interval.
+        /// The SDK draws no form: the game shows its own, with an "Attach technical details" check that is off until the
+        /// player ticks it, and the list of what it attaches under it: game version, platform and the last lines of
+        /// the game log.
+        /// </summary>
+        /// <remarks>
+        /// With consent, or in anonymous mode, the message belongs to the player's session like any event, so the
+        /// Feedback screen shows what the player did before it. Without consent it is still sent, as the message
+        /// alone: no install id, session or device, and the version and platform only when the player attached the
+        /// details. A text that is empty is not sent, one over 4,096 characters is cut, a category other than
+        /// <see cref="FeedbackBug"/> or <see cref="FeedbackOther"/> is left out, and more than 5 messages a minute are
+        /// dropped, each with a console warning. Ignored before <see cref="Init"/>.
+        /// </remarks>
+        /// <param name="text">what the player wrote</param>
+        /// <param name="category"><see cref="FeedbackBug"/>, <see cref="FeedbackOther"/> or <c>null</c></param>
+        /// <param name="props">the game's own properties (the level, a save slot), may be <c>null</c>. Copied</param>
+        /// <param name="attachDetails">true when the player ticked "Attach technical details": the last 4,096
+        /// characters of the game's log go with the message, every absolute path cut to its file name</param>
+        public static void SendFeedback(string text, string category = null, IDictionary<string, object> props = null,
+            bool attachDetails = false)
+        {
+            HintDotClient current;
+            lock (Gate)
+            {
+                current = client;
+            }
+
+            if (current == null)
+            {
+                Debug.LogWarning(UnityLog.Prefix + "HintDot.SendFeedback was called before HintDot.Init: the message is not sent.");
+                return;
+            }
+
+            current.SendFeedback(text, category, props, attachDetails);
         }
 
         /// <summary>Sends the queued events on the next frame instead of waiting for the interval.</summary>

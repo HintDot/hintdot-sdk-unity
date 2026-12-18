@@ -46,6 +46,59 @@ namespace HintDotSdk.Tests
             }
         }
 
+        /* Scenario P5: every line the game logs is kept for a message that attaches the log, the SDK's own are not. */
+        [Test]
+        public void LoggedLines_AreKeptForAMessagesAttachedLog()
+        {
+            using (var test = new TestClient())
+            {
+                var hook = new ErrorHook(test.Client);
+                hook.Attach();
+                try
+                {
+                    Debug.Log("a plain line");
+                    Debug.Log(UnityLog.Prefix + "the SDK's own line");
+                }
+                finally
+                {
+                    hook.Detach();
+                }
+
+                test.Client.SendFeedback("It broke", HintDot.FeedbackBug, attachDetails: true);
+
+                List<string> messages = test.Drain(FeedbackRules.EventName);
+                Assert.That(messages, Has.Count.EqualTo(1));
+                Assert.That(messages[0], Does.Contain("\"log\":\"a plain line\""));
+                Assert.That(messages[0], Does.Not.Contain("the SDK's own line"));
+            }
+        }
+
+        /* Scenario P5: an exception's line is kept for a message's attached log too. */
+        [Test]
+        public void LoggedException_IsKeptForAMessagesAttachedLog()
+        {
+            using (var test = new TestClient())
+            {
+                var hook = new ErrorHook(test.Client);
+                hook.Attach();
+                try
+                {
+                    LogAssert.Expect(LogType.Exception, new Regex("boom"));
+                    Debug.LogException(new InvalidOperationException("boom"));
+                }
+                finally
+                {
+                    hook.Detach();
+                }
+
+                test.Client.SendFeedback("It broke", attachDetails: true);
+
+                List<string> messages = test.Drain(FeedbackRules.EventName);
+                Assert.That(messages, Has.Count.EqualTo(1));
+                Assert.That(messages[0], Does.Contain("\"log\":\"InvalidOperationException: boom\""));
+            }
+        }
+
         /* Scenario E8: Unity's log types map to the client's, each to its own event. */
         [TestCase(LogType.Error, HintDotLogType.Error)]
         [TestCase(LogType.Assert, HintDotLogType.Assert)]

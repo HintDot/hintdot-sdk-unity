@@ -45,7 +45,12 @@ HintDot.Track("item_bought", new Dictionary<string, object> { ["item"] = "sword"
 HintDot.SetConsent(true);   // full mode: nothing collected before this, the session starts here
 HintDot.SetOptOut(true);    // "do not count me" in the settings: nothing is sent at all
 HintDot.SetLoading(true);   // before a scene load, false after it: left out of the frame rate
+HintDot.SendFeedback(text, HintDot.FeedbackBug, props, attachDetails); // from the game's own feedback form
 ```
+
+`SendFeedback` takes what the player wrote, `FeedbackBug` or `FeedbackOther`, and whether the player ticked "Attach
+technical details" in the game's form (off until ticked): then the last lines of the Unity log go with the message.
+Without consent the message is still sent, alone, with no id or session. The Basic sample has such a form.
 
 Each session's frame rate and quality level go with its end, outside the Editor. `CollectFps` in the
 settings turns it off.

@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using HintDotSdk.Core;
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace HintDotSdk.Tests
 {
@@ -79,6 +82,18 @@ namespace HintDotSdk.Tests
             /* Without an endpoint Init throws before it touches the facade's state. */
             Assert.Throws<ArgumentException>(() => HintDot.Init(new HintDotSettings { DebugApiKey = "k", ApiKey = "k" }));
             Assert.Throws<ArgumentException>(() => HintDot.Init(null));
+        }
+
+        /* A feedback form opens long after Init: a message before it is dropped with a warning, not held. */
+        [Test]
+        public void SendFeedback_BeforeInit_WarnsAndSendsNothing()
+        {
+            Assume.That(HintDot.IsInitialized, Is.False, "another test started the SDK in this run");
+            LogAssert.Expect(LogType.Warning, new Regex("SendFeedback was called before HintDot.Init"));
+
+            HintDot.SendFeedback("Stuck on level 3", HintDot.FeedbackBug);
+
+            Assert.That(HintDot.IsInitialized, Is.False);
         }
 
         [Test]
