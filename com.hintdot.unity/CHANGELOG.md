@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.0-rc.6
+
+- **Events go to `/v1/events`** (with HintDot.Core 0.1.0-rc.5), not `/api/v1/events`. The endpoint stays
+  `https://api.hintdot.com`, and the service still accepts the old path from earlier versions.
+- **Player feedback** (with HintDot.Core 0.1.0-rc.5): `HintDot.SendFeedback(text, HintDot.FeedbackBug, props,
+  attachDetails)` sends a message the player wrote in the game's own form, at once. The game draws its form, with an
+  "Attach technical details" check that is off until the player ticks it. Ticked, the message carries the last lines
+  of the Unity log, every absolute path cut to its file name. Without consent the message is still sent, alone: no
+  install id, session or device. The Basic sample has a "Send feedback" form that shows how to wire one.
+- **Paths in a crash's log** (with HintDot.Core 0.1.0-rc.5): every absolute path is cut to its file name wherever the
+  disk is mounted (`/media/<user>/…`), and a URL keeps its address without the query, where before it was cut to its
+  last part.
+- **Nothing before the player answers** (with HintDot.Core 0.1.0-rc.5): full mode no longer keeps events in memory until
+  the consent answer. They are dropped, and `SetConsent(true)` starts the install's first session at that moment.
+  Ask before the game starts. `HintDot.Status()` has no `Held` count.
+- **Android version without the firmware build:** `os_version` is `Android 14 (API 34)`, as the Flutter SDK sends,
+  not `Android OS 14 / API-34 (UP1A.231005.007/A528BXXSBGYI3)`. One Android version is one row in reports again.
+- **Calls before `Init` keep their order:** an event tracked before `SetConsent(true)` is dropped, as after `Init`.
+  An opt-out before `Init` still wins over the rest.
+
 ## 0.1.0-rc.5
 
 Changes since rc.4, with HintDot.Core 0.1.0-rc.4:

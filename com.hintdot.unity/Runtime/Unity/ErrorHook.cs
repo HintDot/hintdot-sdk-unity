@@ -7,8 +7,9 @@ namespace HintDotSdk
     /// Turns Unity's log (<c>Application.logMessageReceivedThreaded</c>) into the client's reports: an unhandled
     /// exception into <see cref="HintDotClient.ReportError"/>, an error, a failed assertion, a warning or any
     /// other line into <see cref="HintDotClient.ReportLog"/>, which sends it when
-    /// <see cref="HintDotSettings.ReportLevel"/> takes it. The SDK's own lines (<see cref="UnityLog.Prefix"/>)
-    /// are never sent. Listens on every thread.
+    /// <see cref="HintDotSettings.ReportLevel"/> takes it. Every line also goes to
+    /// <see cref="HintDotClient.AddLogLine"/>, for a player's message that attaches the log. The SDK's own lines
+    /// (<see cref="UnityLog.Prefix"/>) are never sent or kept. Listens on every thread.
     /// </summary>
     internal sealed class ErrorHook
     {
@@ -34,6 +35,7 @@ namespace HintDotSdk
             string text = condition ?? string.Empty;
             if (type == LogType.Exception)
             {
+                client.AddLogLine(text);
                 Split(text, out string exceptionType, out string message);
                 client.ReportError(exceptionType, message, stackTrace);
                 return;
@@ -44,6 +46,7 @@ namespace HintDotSdk
                 return;
             }
 
+            client.AddLogLine(text);
             client.ReportLog(LogTypeOf(type), text, stackTrace);
         }
 

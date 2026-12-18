@@ -32,7 +32,7 @@ namespace HintDotSdk
         public string Endpoint = string.Empty;
 
         /// <summary>
-        /// <see cref="HintDotMode.Full"/> waits for <see cref="HintDot.SetConsent"/>: nothing is sent before the answer,
+        /// <see cref="HintDotMode.Full"/> waits for <see cref="HintDot.SetConsent"/>: nothing is collected before the answer,
         /// everything with an install id after a <c>true</c>, nothing after a <c>false</c>.
         /// <see cref="HintDotMode.Anonymous"/> collects from the start without an identifier, for every player: it is
         /// the developer's choice for the whole game, never a fallback after a player's "no".
@@ -54,7 +54,7 @@ namespace HintDotSdk
         public HintDotReportLevel ReportLevel = HintDotReportLevel.Warnings;
 
         /// <summary>
-        /// Logs every event queued, held or dropped and every send's outcome to the console, in any build where it
+        /// Logs every event queued or dropped and every send's outcome to the console, in any build where it
         /// is on. Off by default: warnings only, and those in the Editor and development builds.
         /// </summary>
         [Tooltip("Log every queued event and every send to the console, in any build. Off: warnings only.")]
