@@ -122,6 +122,25 @@
             </summary>
             <param name="heldOnly">true to send only what <see cref="M:HintDotSdk.Core.Dispatcher.Hold(System.String)"/> keeps and leave the queue alone</param>
         </member>
+        <member name="M:HintDotSdk.Core.Dispatcher.SendOnQuit(HintDotSdk.Core.ITransport,System.TimeSpan,System.Boolean)">
+            <summary>
+            Sends what is queued through <paramref name="quitTransport"/> and blocks the calling thread until the last
+            answer or until <paramref name="wait"/> has passed in all, whichever comes first. The batch being filled is
+            sealed and goes first, as it holds the session's end, then the events held in memory, which live there only,
+            then the other batches oldest first. The batch a request already carries is passed over. With
+            <paramref name="heldOnly"/> only the events held in memory go: the player did not consent. A batch the server stored is deleted, as is one it refused for good. A
+            failure, a batch too large or no answer within the bound keeps the batch and sends nothing more: the next
+            launch sends it, and the server drops the events it already stored. Returns at once, sending nothing,
+            while offline, during a backoff or after a 401. Never throws for the network.
+            </summary>
+            <remarks>
+            Made for a quit: it needs no frames and touches no backoff, so the dispatcher is not meant to be used after it.
+            An answer that comes after the bound is still applied to the queue. Thread-safe.
+            </remarks>
+            <param name="quitTransport">a transport that answers off the calling thread, as the calling thread waits</param>
+            <param name="wait">the bound for the whole send. Zero or less starts the first request and returns</param>
+            <param name="heldOnly">true to send only what <see cref="M:HintDotSdk.Core.Dispatcher.Hold(System.String)"/> keeps and leave the queue alone</param>
+        </member>
         <member name="M:HintDotSdk.Core.Dispatcher.Flush">
             <summary>
             Makes the next <see cref="M:HintDotSdk.Core.Dispatcher.Tick(System.Boolean)"/> that may send do so without waiting for the interval: at once,
@@ -219,6 +238,11 @@
             a <c>.done</c> marker beside it says so after a restart, and the deletion is retried later. A copy
             (a kept batch, a split half) whose original is still on disk is never sent: the original is.
             </para>
+            <para>
+            <see cref="M:HintDotSdk.Core.EventQueue.Clear"/> never lets a cleared event go. A batch being filled that it can neither delete nor empty
+            is kept out of sending under a <c>current.cleared</c> marker, also after a restart: new events wait in memory
+            until the file can be emptied.
+            </para>
             <para>Thread-safe: every member takes one lock.</para>
             </remarks>
         </member>
@@ -272,6 +296,18 @@
             are deleted on the way when they can be.
             </summary>
         </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Oldest(System.String)">
+            <summary>
+            As <see cref="M:HintDotSdk.Core.EventQueue.Oldest"/>, passing over the batch named <paramref name="except"/>: the one a request has on
+            the wire. <c>null</c> passes over none.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.EventQueue.Newest(System.String)">
+            <summary>
+            As <see cref="M:HintDotSdk.Core.EventQueue.Oldest(System.String)"/>, the newest sealed batch: the one sealed last, which a quit sends first as it
+            holds the session's end.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.EventQueue.Delete(HintDotSdk.Core.QueuedFile)">
             <summary>
             Deletes a sent or rejected batch. A batch already gone is ignored. A batch that cannot be
@@ -293,7 +329,9 @@
         <member name="M:HintDotSdk.Core.EventQueue.Clear">
             <summary>
             Deletes every queued event, buffered or on disk: the player said no. A file that cannot be
-            deleted is never sent: a batch is marked done, the batch being filled is emptied.
+            deleted is never sent: a batch is marked done, the batch being filled is emptied. A batch being filled
+            that can be neither deleted nor emptied is kept out of sending, also after a restart, and the events
+            queued after it wait in memory until it can be emptied.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.EventQueue.HasSealed">
@@ -750,8 +788,11 @@
         <member name="M:HintDotSdk.Core.HintDotClient.Quit">
             <summary>
             Unity's <c>Application.quitting</c>: queues <c>session_end</c> (<c>reason: quit</c>) and
-            writes the queue to disk. The next launch sends it. Nothing is sent now, so the player's
-            quit is never delayed. Later calls are ignored.
+            writes the queue to disk. With a <see cref="F:HintDotSdk.Core.HintDotHost.QuitTransport"/> it then sends the queue and
+            blocks the calling thread for the answers up to <see cref="F:HintDotSdk.Core.HintDotConfig.QuitSendWait"/> in all
+            (<see cref="M:HintDotSdk.Core.Dispatcher.SendOnQuit(HintDotSdk.Core.ITransport,System.TimeSpan,System.Boolean)"/>). Without consent or after an opt-out only the player's messages held in
+            memory (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/>) are sent, never the queue. What was not stored by then the next launch
+            sends. Cancels nothing and needs no frames. Later calls are ignored.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.Dispose">
@@ -864,6 +905,16 @@
             frame rate. On by default: one counter per frame on the main thread.
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.QuitSendWait">
+            <summary>
+            How long <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> may wait in all for the answers to what it sends through
+            <see cref="F:HintDotSdk.Core.HintDotHost.QuitTransport"/>. Default 2 seconds. Zero or less starts the send and does not
+            wait. The wait ends at the last answer, so a quit on a good network is delayed by its request only.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.DefaultQuitSendWait">
+            <summary>The default of <see cref="F:HintDotSdk.Core.HintDotConfig.QuitSendWait"/>, 2 seconds.</summary>
+        </member>
         <member name="T:HintDotSdk.Core.HintDotHost">
             <summary>
             What the SDK needs from its surroundings. The Unity layer passes Unity's. Tests pass fakes.
@@ -874,6 +925,13 @@
         </member>
         <member name="F:HintDotSdk.Core.HintDotHost.Transport">
             <summary>Sends requests.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.QuitTransport">
+            <summary>
+            Sends what is queued when the game quits (<see cref="M:HintDotSdk.Core.HintDotClient.Quit"/>), while the quitting thread
+            waits: it must answer off that thread (<see cref="T:HintDotSdk.Core.HttpClientTransport"/>). <c>null</c> sends nothing on a
+            quit, and the next launch sends it.
+            </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotHost.IsOnline">
             <summary>False while the device has no network at all (<c>internetReachability</c>).</summary>
@@ -1022,6 +1080,19 @@
         </member>
         <member name="M:HintDotSdk.Core.HintDotStatus.#ctor(System.Int32,HintDotSdk.Core.SendState)">
             <summary>A status with these values.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.HttpClientTransport">
+            <summary>
+            Sends with <c>System.Net.Http.HttpClient</c> on the thread pool, so it answers while the calling thread waits.
+            Made for <see cref="F:HintDotSdk.Core.HintDotHost.QuitTransport"/>: Unity's <c>UnityWebRequest</c> answers in the player loop,
+            which a quit that waits blocks. Thread-safe. Never throws from <see cref="M:HintDotSdk.Core.HttpClientTransport.Post(System.String,System.String,System.Action{HintDotSdk.Core.HttpResult})"/>.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HttpClientTransport.#ctor(System.TimeSpan)">
+            <param name="timeout">how long a request may take before it counts as no answer (status 0)</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HttpClientTransport.Post(System.String,System.String,System.Action{HintDotSdk.Core.HttpResult})">
+            <inheritdoc />
         </member>
         <member name="T:HintDotSdk.Core.IClock">
             <summary>

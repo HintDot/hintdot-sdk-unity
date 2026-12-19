@@ -152,6 +152,12 @@ namespace HintDotSdk.Samples
                 HintDot.Flush();
             }
 
+            /* A quit from the game's own menu. The Editor ignores Application.Quit, so only a build closes. */
+            if (GUILayout.Button("Quit"))
+            {
+                Application.Quit();
+            }
+
             GUILayout.EndArea();
         }
 
