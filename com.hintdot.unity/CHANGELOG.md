@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **The SDK sends its full version:** `unity/0.1.0-rc.8`, not `unity/0.1.0` for every release candidate, so the
+  session card shows which one a session ran.
+
 ## 0.1.0-rc.7
 
 - **A session's end reaches the server when the game quits** (with HintDot.Core 0.1.0-rc.6), not on the next launch. The
