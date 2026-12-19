@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.8
 
-- **The SDK sends its full version:** `unity/0.1.0-rc.8`, not `unity/0.1.0` for every release candidate, so the
-  session card shows which one a session ran.
+- **`app_update` says what changed** (with HintDot.Core 0.1.0-rc.7): a new property `changed` with the value `version`
+  (a new version number) or `rebuild` (a new build of the same version).
+- **The full version in every batch:** `unity/0.1.0-rc.8`, so a session shows which release it ran.
 
 ## 0.1.0-rc.7
 
