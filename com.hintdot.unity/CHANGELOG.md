@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-rc.8
+
+- **`app_update` says what changed** (with HintDot.Core 0.1.0-rc.7): a new property `changed` with the value `version`
+  (a new version number) or `rebuild` (a new build of the same version).
+- **The full version in every batch:** `unity/0.1.0-rc.8`, so a session shows which release it ran.
+
 ## 0.1.0-rc.7
 
 - **A session's end reaches the server when the game quits** (with HintDot.Core 0.1.0-rc.6), not on the next launch. The
