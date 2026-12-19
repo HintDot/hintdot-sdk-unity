@@ -157,10 +157,14 @@ namespace HintDotSdk
                         VerboseLog = settings.VerboseLog,
                         /* Play Mode's frame rate says nothing about players' machines. */
                         CollectFps = settings.CollectFps && !Application.isEditor,
+                        /* Leaving Play mode quits too, and must not stall the Editor: the send starts, nothing waits. */
+                        QuitSendWait = Application.isEditor ? TimeSpan.Zero : HintDotConfig.DefaultQuitSendWait,
                     },
                     new HintDotHost
                     {
                         Transport = new UnityTransport(),
+                        /* UnityWebRequest answers in the player loop, which a waiting quit blocks. A browser has no threads. */
+                        QuitTransport = Browser ? null : new HttpClientTransport(HintDotConfig.DefaultQuitSendWait),
                         IsOnline = () => runner.Online,
                         DataDirectory = Application.persistentDataPath,
                         Log = log,

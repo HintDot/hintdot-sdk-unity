@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **A session's end reaches the server when the game quits** (with HintDot.Core, unreleased), not on the next launch. The
+  quit sends `session_end` and the last queued events and waits for the answer up to 2 seconds, usually only as long as
+  the request takes. Offline it does not wait, and the next launch sends them as before. Leaving Play mode in the Editor
+  sends without waiting. WebGL is unchanged.
+- **The Basic sample has a Quit button**, a quit through the game's own menu.
+
 ## 0.1.0-rc.6
 
 - **Events go to `/v1/events`** (with HintDot.Core 0.1.0-rc.5), not `/api/v1/events`. The endpoint stays
