@@ -45,17 +45,32 @@ HintDot.Track("item_bought", new Dictionary<string, object> { ["item"] = "sword"
 HintDot.SetConsent(true);   // full mode: nothing collected before this, the session starts here
 HintDot.SetOptOut(true);    // "do not count me" in the settings: nothing is sent at all
 HintDot.SetLoading(true);   // before a scene load, false after it: left out of the frame rate
-HintDot.SendFeedback(text, HintDot.FeedbackBug, props, attachDetails); // from the game's own feedback form
+HintDot.CaptureFeedbackScreenshot(preview => { /* show it in the form */ }); // when the player opens the form
+HintDot.SendFeedback(text, HintDot.FeedbackBug, props, attachDetails, attachScreenshot); // from the game's own form
 ```
 
-`SendFeedback` takes what the player wrote, `FeedbackBug` or `FeedbackOther`, and whether the player ticked "Attach
+`SendFeedback` takes what the player wrote, `FeedbackBug`, `FeedbackIdea` or `FeedbackOther`, and whether the player ticked "Attach
 technical details" in the game's form (off until ticked): then the last lines of the Unity log go with the message.
 Without consent the message is still sent, alone, with no id or session. The Basic sample has such a form.
+
+`CaptureFeedbackScreenshot` takes the frame when the player presses the game's "report a bug" button, before the form is
+drawn, scaled to 1280 pixels on the long side and kept in memory as a JPEG of quality 75 (`ScreenshotSize`, Small
+(854 px), Medium (1280 px) or Large (1920 px), and `ScreenshotQuality` in the settings change both. A picture larger than the
+service accepts is not sent). `attachScreenshot` sends it with the message
+when "Attach screenshot" is ticked. Tick it by default and show the picture beside it: the player sees what goes and can
+untick it, since a frame may show a name or a chat. The picture goes after
+its message, waits on disk while offline, and never touches the disk without consent. Call it on the main thread.
+
+The player can mark up the picture before sending: circle the bug, or hide a name or a chat under a black box.
+`HintDotScreenshotMarkup.Create(preview)` makes an editable copy with pen strokes, boxes and Undo, and
+`HintDot.SetFeedbackScreenshot(markup.Texture)` replaces the kept picture with it, the marks burned in and the original
+dropped. Let the player draw on the picture shown over the whole screen, not on a thumbnail. The Basic sample has such
+an editor: Mark up, or a press on the picture.
 
 Each session's frame rate and quality level go with its end, outside the Editor. `CollectFps` in the
 settings turns it off.
 
-These calls may come from any thread and never throw. Problems go to the console with a `[HintDot]`
+These calls, `CaptureFeedbackScreenshot`, `SetFeedbackScreenshot` and the markup aside, may come from any thread and never throw. Problems go to the console with a `[HintDot]`
 prefix.
 
 **Window → Package Manager → HintDot → Samples → Basic** imports a ready scene: open `Basic.unity`,

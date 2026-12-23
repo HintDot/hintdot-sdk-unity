@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **An idea category for feedback:** `HintDot.FeedbackIdea` beside `FeedbackBug` and `FeedbackOther`. The sample's
+  form has Bug, Idea and Other.
+- **The app's data deleted on HintDot starts the install again:** every batch names the data epoch it was made for. A batch the server
+  refuses as made for deleted data (HTTP 409, `DATA_EPOCH_CHANGED`) drops what was queued but the players' feedback messages, which go again with their screenshots (one written offline after the deletion is kept), ends the open session
+  without a `session_end` and starts a new one at the next tick, event or return to the front, with `session_start`,
+  `session_num` 1 and `first_launch`, under the same install id. Stability, Retention and the first-session funnel see
+  the player again without a restart of the game.
+- **A screenshot with a feedback message:** `HintDot.CaptureFeedbackScreenshot` takes the frame when the player opens
+  the game's form and hands back a preview, and `SendFeedback(..., attachScreenshot: true)` sends it with the message.
+  The frame is scaled to 1280 pixels on the long side and encoded as JPEG off the main thread. It waits on disk while
+  offline, and never touches the disk without consent. `ScreenshotSize` (Small 854 px, Medium 1280 px by default
+  or Large 1920 px) and `ScreenshotQuality` (1 to 100, 75 by default) in the settings set its size and
+  JPEG quality.
+- **The player marks up the screenshot** (with HintDot.Core's `ScreenshotMarkup`): `HintDotScreenshotMarkup` draws pen
+  strokes and opaque boxes that hide a name or a chat on a copy of the preview, with Undo, and
+  `HintDot.SetFeedbackScreenshot` replaces the kept picture with the edited one, encoded at once. The original is
+  dropped, so a hidden part never leaves the device.
+- **The Basic sample's feedback form** shows the picture with an "Attach screenshot" check, ticked until the player
+  unticks it. Mark up, or a press on the picture, opens it over the whole screen with a pen, Hide, Undo, Clear and Done.
+
 ## 0.1.0-rc.8
 
 - **`app_update` says what changed** (with HintDot.Core 0.1.0-rc.7): a new property `changed` with the value `version`

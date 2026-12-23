@@ -24,6 +24,15 @@ namespace HintDotSdk
         private static readonly PendingCalls Pending = new PendingCalls();
 
         private static HintDotClient client;
+        private static HintDotRunner runner;
+        private static ILog sdkLog;
+
+        /* The settings' screenshot size and quality, the quality clamped at Init. */
+        private static HintDotScreenshotSize screenshotSize = HintDotScreenshotSize.Medium;
+        private static int screenshotQuality = HintDotSettings.DefaultScreenshotQuality;
+
+        /* Which picture is kept when a capture, an edit and a send overlap: a capture ending after either keeps nothing. */
+        private static readonly ScreenshotSlot Screenshots = new ScreenshotSlot(Gate);
         private static ErrorHook errorHook;
         private static bool silent;
 
@@ -138,7 +147,7 @@ namespace HintDotSdk
                     return;
                 }
 
-                HintDotRunner runner = HintDotRunner.Create(log);
+                HintDotRunner created = HintDotRunner.Create(log);
                 Dictionary<string, object> device = DeviceInfo.Read();
                 var started = new HintDotClient(
                     new HintDotConfig
@@ -165,7 +174,7 @@ namespace HintDotSdk
                         Transport = new UnityTransport(),
                         /* UnityWebRequest answers in the player loop, which a waiting quit blocks. A browser has no threads. */
                         QuitTransport = Browser ? null : new HttpClientTransport(HintDotConfig.DefaultQuitSendWait),
-                        IsOnline = () => runner.Online,
+                        IsOnline = () => created.Online,
                         DataDirectory = Application.persistentDataPath,
                         Log = log,
                         DeviceProps = () => new Dictionary<string, object>(device),
@@ -176,10 +185,14 @@ namespace HintDotSdk
                     });
                 started.Start();
                 Pending.ReplayInto(started, log);
-                runner.Attach(started, OnQuitting);
+                created.Attach(started, OnQuitting);
                 errorHook = new ErrorHook(started);
                 errorHook.Attach();
                 client = started;
+                runner = created;
+                sdkLog = log;
+                screenshotSize = settings.ScreenshotSize;
+                screenshotQuality = Mathf.Clamp(settings.ScreenshotQuality, 1, 100);
             }
         }
 
@@ -313,6 +326,9 @@ namespace HintDotSdk
         /// <summary>A bug report, for <see cref="SendFeedback"/>.</summary>
         public const string FeedbackBug = FeedbackRules.Bug;
 
+        /// <summary>An idea for the game, for <see cref="SendFeedback"/>.</summary>
+        public const string FeedbackIdea = FeedbackRules.Idea;
+
         /// <summary>Any other message, for <see cref="SendFeedback"/>.</summary>
         public const string FeedbackOther = FeedbackRules.Other;
 
@@ -335,8 +351,10 @@ namespace HintDotSdk
         /// <param name="props">the game's own properties (the level, a save slot), may be <c>null</c>. Copied</param>
         /// <param name="attachDetails">true when the player ticked "Attach technical details": the last 4,096
         /// characters of the game's log go with the message, every absolute path cut to its file name</param>
+        /// <param name="attachScreenshot">true when the player ticked "Attach screenshot": the frame
+        /// <see cref="CaptureFeedbackScreenshot"/> took goes with the message. Without a capture the text goes alone</param>
         public static void SendFeedback(string text, string category = null, IDictionary<string, object> props = null,
-            bool attachDetails = false)
+            bool attachDetails = false, bool attachScreenshot = false)
         {
             HintDotClient current;
             lock (Gate)
@@ -344,13 +362,108 @@ namespace HintDotSdk
                 current = client;
             }
 
+            Screenshots.Sent();
             if (current == null)
             {
                 Debug.LogWarning(UnityLog.Prefix + "HintDot.SendFeedback was called before HintDot.Init: the message is not sent.");
                 return;
             }
 
-            current.SendFeedback(text, category, props, attachDetails);
+            current.SendFeedback(text, category, props, attachDetails, attachScreenshot);
+        }
+
+        /// <summary>
+        /// Takes the frame for the next <see cref="SendFeedback"/> with <c>attachScreenshot</c>. Call it when the player
+        /// presses the game's "report a bug" button, before the game draws its form, so the picture shows what the
+        /// player saw. The frame is taken at the end of this frame, scaled to at most
+        /// <see cref="HintDotSettings.ScreenshotSize"/> on the long side (1280 pixels by default) and kept in memory as a
+        /// JPEG. A new capture replaces the kept one. Every <see cref="SendFeedback"/> drops it,
+        /// sent or not, and a capture still running when a message is sent keeps nothing.
+        /// </summary>
+        /// <remarks>
+        /// Only what the game renders is in it: the on-screen keyboard and system notifications are not. A frame may
+        /// show the player's name or a chat, so the game's form offers an "Attach screenshot" check, ticked by
+        /// default, with the picture shown beside it: the player sees what goes and can untick it. The size and JPEG quality come from
+        /// <see cref="HintDotSettings.ScreenshotSize"/> and <see cref="HintDotSettings.ScreenshotQuality"/>. Without consent the picture is never written to disk.
+        /// A failed capture logs a console warning, and the message then goes without a picture. Ignored, with a
+        /// warning, before <see cref="Init"/>. Call it on the main thread.
+        /// </remarks>
+        /// <param name="captured">called on the main thread with the scaled frame for the form's preview, which the
+        /// caller then owns and destroys, or with <c>null</c> when the capture failed. May be <c>null</c></param>
+        public static void CaptureFeedbackScreenshot(Action<Texture2D> captured = null)
+        {
+            HintDotClient current;
+            HintDotRunner host;
+            ILog log;
+            HintDotScreenshotSize size;
+            int quality;
+            lock (Gate)
+            {
+                current = client;
+                host = runner;
+                log = sdkLog;
+                size = screenshotSize;
+                quality = screenshotQuality;
+            }
+
+            if (current == null || host == null)
+            {
+                Debug.LogWarning(UnityLog.Prefix
+                                 + "HintDot.CaptureFeedbackScreenshot was called before HintDot.Init: no picture is taken.");
+                captured?.Invoke(null);
+                return;
+            }
+
+            host.StartCoroutine(ScreenshotCapture.Run(log, size, quality, captured, Screenshots.StartCapture(Keeper(current))));
+        }
+
+        /// <summary>
+        /// Replaces the picture <see cref="CaptureFeedbackScreenshot"/> took with the player's edited one, the marks
+        /// burned in, for the next <see cref="SendFeedback"/> with <c>attachScreenshot</c>. The original is dropped, so
+        /// a part the player hid never leaves the device. Pass <see cref="HintDotScreenshotMarkup.Texture"/>, or any
+        /// readable texture.
+        /// </summary>
+        /// <remarks>
+        /// Encoded as JPEG at once, on the calling thread, with <see cref="HintDotSettings.ScreenshotQuality"/>, so a
+        /// send right after carries the marks. A Medium picture costs a hitch of tens of milliseconds, a moment the
+        /// player is in the game's form anyway. A capture still running keeps nothing. A texture that is not readable or
+        /// cannot be encoded drops the picture with a console warning: the message then goes without one, never with
+        /// the original. Ignored, with a warning, before <see cref="Init"/>. Call it on the main thread.
+        /// </remarks>
+        /// <param name="edited">the edited picture, not changed or kept, or <c>null</c> to drop the picture</param>
+        public static void SetFeedbackScreenshot(Texture2D edited)
+        {
+            HintDotClient current;
+            ILog log;
+            int quality;
+            lock (Gate)
+            {
+                current = client;
+                log = sdkLog;
+                quality = screenshotQuality;
+            }
+
+            if (current == null)
+            {
+                Debug.LogWarning(UnityLog.Prefix
+                                 + "HintDot.SetFeedbackScreenshot was called before HintDot.Init: the picture is not kept.");
+                return;
+            }
+
+            byte[] jpeg = edited == null ? null : ScreenshotCapture.EncodeEdited(log, edited, quality);
+            Screenshots.Replace(Keeper(current), jpeg);
+        }
+
+        /* Keeps a picture in `current` while it is still the started client. Called under Gate. */
+        private static Action<byte[]> Keeper(HintDotClient current)
+        {
+            return jpeg =>
+            {
+                if (client == current)
+                {
+                    current.KeepScreenshot(jpeg);
+                }
+            };
         }
 
         /// <summary>Sends the queued events on the next frame instead of waiting for the interval.</summary>
@@ -415,6 +528,10 @@ namespace HintDotSdk
                 errorHook = null;
                 client?.Quit();
                 client = null;
+                runner = null;
+                sdkLog = null;
+                screenshotSize = HintDotScreenshotSize.Medium;
+                screenshotQuality = HintDotSettings.DefaultScreenshotQuality;
                 silent = false;
                 Pending.Clear();
             }

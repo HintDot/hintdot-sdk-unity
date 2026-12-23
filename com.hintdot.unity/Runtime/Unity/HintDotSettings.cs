@@ -66,5 +66,25 @@ namespace HintDotSdk
         /// </summary>
         [Tooltip("Send each session's frame rate with its end. Never counted in the Editor.")]
         public bool CollectFps = true;
+
+        /// <summary>
+        /// The long side of a feedback screenshot (<see cref="HintDot.CaptureFeedbackScreenshot"/>): a larger screen is
+        /// scaled down to it, a smaller one is kept as it is. <see cref="HintDotScreenshotSize.Medium"/> (1280 pixels)
+        /// by default. A picture larger than the service accepts is not sent, with a console warning, and the message
+        /// still goes.
+        /// </summary>
+        [Tooltip("The long side of a feedback screenshot. A larger screen is scaled down to it.")]
+        public HintDotScreenshotSize ScreenshotSize = HintDotScreenshotSize.Medium;
+
+        /// <summary>
+        /// The JPEG quality of a feedback screenshot, 1 (smallest file) to 100 (best picture). 75 by default. Values
+        /// outside are clamped.
+        /// </summary>
+        [Tooltip("The JPEG quality of a feedback screenshot: 1 is the smallest file, 100 the best picture.")]
+        [Range(1, 100)]
+        public int ScreenshotQuality = DefaultScreenshotQuality;
+
+        /// <summary>The default <see cref="ScreenshotQuality"/>, as Sentry's screenshots: a few hundred KB at 1280.</summary>
+        public const int DefaultScreenshotQuality = 75;
     }
 }

@@ -14,6 +14,7 @@ namespace HintDotSdk.Samples
     public sealed class HintDotSampleMenu : MonoBehaviour
     {
         private const float ReferenceHeight = 720f;
+        private const float MenuWidth = 360f;
 
         /*
          * Started from here, not from Resources: a game that imports the sample may have its own
@@ -30,11 +31,27 @@ namespace HintDotSdk.Samples
         private HintDotStatus status;
 
         /* The feedback form: open or not, and what the player has entered so far. */
-        private static readonly string[] FeedbackCategories = { "Bug", "Other" };
+        private static readonly string[] FeedbackCategories = { "Bug", "Idea", "Other" };
+
+        /* The category each button of FeedbackCategories sends, in the same order. */
+        private static readonly string[] FeedbackCategoryValues = { HintDot.FeedbackBug, HintDot.FeedbackIdea, HintDot.FeedbackOther };
         private bool feedbackOpen;
         private string feedbackText = string.Empty;
         private int feedbackCategory;
         private bool feedbackDetails;
+
+        /* Ticked by default: the player sees the picture beside the check, so what goes is plain, and an unticked one is forgotten. */
+        private bool feedbackScreenshot = true;
+
+        /* The frame the form opens on: the one after the capture, so the picture shows the menu, not the form. */
+        private int feedbackOpensAt = -1;
+
+        /* The captured frame for the form's preview, null until it arrives or when the capture failed. */
+        private Texture2D feedbackPreview;
+
+        /* The player's marks on the picture, made the first time the editor opens. While open it covers the screen. */
+        private HintDotSampleMarkup feedbackMarkup;
+        private bool feedbackMarking;
 
         private void Awake()
         {
@@ -61,6 +78,17 @@ namespace HintDotSdk.Samples
                 statusReadAt = Time.unscaledTime;
                 status = HintDot.Status();
             }
+
+            if (feedbackOpensAt >= 0 && Time.frameCount >= feedbackOpensAt)
+            {
+                feedbackOpensAt = -1;
+                feedbackOpen = true;
+            }
+        }
+
+        private void OnDestroy()
+        {
+            DropPreview();
         }
 
         private void OnGUI()
@@ -71,7 +99,17 @@ namespace HintDotSdk.Samples
              */
             float scale = Mathf.Max(1f, Screen.height / ReferenceHeight);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            GUILayout.BeginArea(new Rect(16, 16, 360, ReferenceHeight - 32));
+            /* In the middle of the screen: the flexible spaces above and below centre it vertically. */
+            float screenWidth = Screen.width / scale;
+            float screenHeight = Screen.height / scale;
+            if (feedbackMarking)
+            {
+                feedbackMarking = !feedbackMarkup.Draw(screenWidth, screenHeight);
+                return;
+            }
+
+            GUILayout.BeginArea(new Rect((screenWidth - MenuWidth) / 2f, 16, MenuWidth, screenHeight - 32));
+            GUILayout.FlexibleSpace();
             GUILayout.Label("Initialized: " + HintDot.IsInitialized + "   Consent: " + HintDot.Consent);
             if (!HintDot.IsInitialized)
             {
@@ -83,6 +121,7 @@ namespace HintDotSdk.Samples
             if (feedbackOpen)
             {
                 FeedbackForm();
+                GUILayout.FlexibleSpace();
                 GUILayout.EndArea();
                 return;
             }
@@ -142,9 +181,15 @@ namespace HintDotSdk.Samples
                 UnityEngine.Diagnostics.Utils.ForceCrash(UnityEngine.Diagnostics.ForcedCrashCategory.AccessViolation);
             }
 
-            if (GUILayout.Button("Send feedback"))
+            if (GUILayout.Button("Send feedback") && feedbackOpensAt < 0)
             {
-                feedbackOpen = true;
+                /* The frame is taken first, at the end of this frame. The form opens on the next one. */
+                HintDot.CaptureFeedbackScreenshot(preview =>
+                {
+                    DropPreview();
+                    feedbackPreview = preview;
+                });
+                feedbackOpensAt = Time.frameCount + 1;
             }
 
             if (GUILayout.Button("Flush"))
@@ -158,12 +203,14 @@ namespace HintDotSdk.Samples
                 Application.Quit();
             }
 
+            GUILayout.FlexibleSpace();
             GUILayout.EndArea();
         }
 
         /*
-         * How a game wires its own form: the text with a counter, the category, and the details check, off until the
-         * player ticks it, with the list of what it attaches under it.
+         * How a game wires its own form: the text with a counter, the category, the details check, off until the
+         * player ticks it, with the list of what it attaches under it, and the screenshot check, on, beside the
+         * picture it would send. Mark up, or a press on the picture, opens it over the whole screen to draw on.
          */
         private void FeedbackForm()
         {
@@ -173,12 +220,39 @@ namespace HintDotSdk.Samples
             feedbackCategory = GUILayout.Toolbar(feedbackCategory, FeedbackCategories);
             feedbackDetails = GUILayout.Toggle(feedbackDetails, "Attach technical details");
             GUILayout.Label("Game version, platform and the last lines of the game log");
+            if (feedbackPreview != null)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.BeginVertical();
+                feedbackScreenshot = GUILayout.Toggle(feedbackScreenshot, "Attach screenshot");
+                bool markUp = GUILayout.Button("Mark up");
+                GUILayout.EndVertical();
+                /* The thumbnail shows the marks. A press on it opens the editor too. */
+                Texture2D thumbnail = feedbackMarkup != null ? feedbackMarkup.Picture : feedbackPreview;
+                float height = 90f;
+                float width = height * thumbnail.width / Mathf.Max(1, thumbnail.height);
+                markUp |= GUILayout.Button(thumbnail, GUIStyle.none, GUILayout.Width(width), GUILayout.Height(height));
+                GUILayout.EndHorizontal();
+                if (markUp)
+                {
+                    feedbackMarkup = feedbackMarkup ?? HintDotSampleMarkup.Open(feedbackPreview);
+                    feedbackMarking = feedbackMarkup != null;
+                }
+            }
+
             GUILayout.BeginHorizontal();
             GUI.enabled = feedbackText.Trim().Length > 0;
             if (GUILayout.Button("Send"))
             {
-                HintDot.SendFeedback(feedbackText, feedbackCategory == 0 ? HintDot.FeedbackBug : HintDot.FeedbackOther,
-                    new Dictionary<string, object> { ["level"] = level }, feedbackDetails);
+                /* The marks are burned into the picture that goes, and the original is dropped. */
+                if (feedbackScreenshot && feedbackMarkup != null && feedbackMarkup.MarkCount > 0)
+                {
+                    HintDot.SetFeedbackScreenshot(feedbackMarkup.Picture);
+                }
+
+                HintDot.SendFeedback(feedbackText, FeedbackCategoryValues[feedbackCategory],
+                    new Dictionary<string, object> { ["level"] = level }, feedbackDetails,
+                    feedbackScreenshot && feedbackPreview != null);
                 CloseFeedback();
             }
 
@@ -197,6 +271,20 @@ namespace HintDotSdk.Samples
             feedbackText = string.Empty;
             feedbackCategory = 0;
             feedbackDetails = false;
+            feedbackScreenshot = true;
+            DropPreview();
+        }
+
+        private void DropPreview()
+        {
+            feedbackMarking = false;
+            feedbackMarkup?.Dispose();
+            feedbackMarkup = null;
+            if (feedbackPreview != null)
+            {
+                Destroy(feedbackPreview);
+                feedbackPreview = null;
+            }
         }
 
         private static string Sending(SendState sending)

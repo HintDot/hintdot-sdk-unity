@@ -18,18 +18,31 @@ namespace HintDotSdk
         /// <inheritdoc />
         public void Post(string url, string json, Action<HttpResult> done)
         {
+            Send(url, Encoding.UTF8.GetBytes(json), "application/json", null, done);
+        }
+
+        /// <inheritdoc />
+        /// <remarks>Must be called on the main thread. The answer arrives on the main thread too.</remarks>
+        public void PostJpeg(string url, string apiKey, byte[] jpeg, Action<HttpResult> done)
+        {
+            Send(url, jpeg, "image/jpeg", apiKey, done);
+        }
+
+        private static void Send(string url, byte[] body, string contentType, string apiKey, Action<HttpResult> done)
+        {
             UnityWebRequest request;
             try
             {
                 request = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPOST)
                 {
-                    uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json))
-                    {
-                        contentType = "application/json",
-                    },
+                    uploadHandler = new UploadHandlerRaw(body) { contentType = contentType },
                     downloadHandler = new DownloadHandlerBuffer(),
                     timeout = TimeoutSeconds,
                 };
+                if (apiKey != null)
+                {
+                    request.SetRequestHeader("X-Api-Key", apiKey);
+                }
             }
             catch (Exception)
             {
