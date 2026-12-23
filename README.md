@@ -45,8 +45,10 @@ HintDot.Track("item_bought", new Dictionary<string, object> { ["item"] = "sword"
 HintDot.SetConsent(true);   // full mode: nothing collected before this, the session starts here
 HintDot.SetOptOut(true);    // "do not count me" in the settings: nothing is sent at all
 HintDot.SetLoading(true);   // before a scene load, false after it: left out of the frame rate
+HintDot.SetFeedbackSaveProvider(() => HintDotSave.FromFile(savePath)); // once: how the SDK gets the player's save
 HintDot.CaptureFeedbackScreenshot(preview => { /* show it in the form */ }); // when the player opens the form
-HintDot.SendFeedback(text, HintDot.FeedbackBug, props, attachDetails, attachScreenshot); // from the game's own form
+HintDot.CaptureFeedbackSave(size => { /* "Attach save (2.3 MB)" */ });     // at the same moment
+HintDot.SendFeedback(text, HintDot.FeedbackBug, props, attachDetails, attachScreenshot, attachSave); // from the game's own form
 ```
 
 `SendFeedback` takes what the player wrote, `FeedbackBug`, `FeedbackIdea` or `FeedbackOther`, and whether the player ticked "Attach
@@ -67,10 +69,20 @@ The player can mark up the picture before sending: circle the bug, or hide a nam
 dropped. Let the player draw on the picture shown over the whole screen, not on a thumbnail. The Basic sample has such
 an editor: Mark up, or a press on the picture.
 
+The player's save lets you load the game where the player was and replay the bug. `SetFeedbackSaveProvider` registers
+how the SDK gets it: `HintDotSave.FromBytes` for a state the game serialises on demand, `HintDotSave.FromFile` for its
+last checkpoint. `CaptureFeedbackSave` calls the provider when the player presses "report a bug", so a checkpoint
+written later does not replace it, then copies and compresses the save off the main thread and gives its size.
+`attachSave` sends it after the message when "Attach save" is ticked. Leave that check off until the player ticks it:
+the player does not see what a save holds. The service takes up to 50 MB after compression. The save waits for Wi-Fi
+or a cable by default (`SaveFilesOnWifiOnly`), and stays in memory only without consent. A downloaded save came through
+the game's public key: load it as the player's word, never with a deserializer that can run code (`BinaryFormatter`).
+How many screenshots and saves one player may store a day is set in the app's settings on HintDot.
+
 Each session's frame rate and quality level go with its end, outside the Editor. `CollectFps` in the
 settings turns it off.
 
-These calls, `CaptureFeedbackScreenshot`, `SetFeedbackScreenshot` and the markup aside, may come from any thread and never throw. Problems go to the console with a `[HintDot]`
+These calls, `CaptureFeedbackScreenshot`, `CaptureFeedbackSave`, `SetFeedbackScreenshot` and the markup aside, may come from any thread and never throw. Problems go to the console with a `[HintDot]`
 prefix.
 
 **Window → Package Manager → HintDot → Samples → Basic** imports a ready scene: open `Basic.unity`,

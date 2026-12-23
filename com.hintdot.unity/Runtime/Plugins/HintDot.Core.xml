@@ -436,7 +436,7 @@
         </member>
         <member name="T:HintDotSdk.Core.FeedbackRules">
             <summary>
-            The server's rules for a player's message (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean)"/>), checked before it is
+            The server's rules for a player's message (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>), checked before it is
             sent, so a mistake shows as a warning in the developer's console.
             </summary>
             <remarks>Thread-safe: no shared state.</remarks>
@@ -571,7 +571,7 @@
             Call <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> once, then <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/> every frame or so from the main thread,
             and <see cref="M:HintDotSdk.Core.HintDotClient.OnFocus(System.Boolean)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.OnPause(System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> as Unity reports them.
             <see cref="M:HintDotSdk.Core.HintDotClient.Frame"/> once per rendered frame counts the frame rate.
-            <see cref="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})"/>, <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)"/> may be
+            <see cref="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})"/>, <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)"/> may be
             called from any thread. Calls before
             <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> or after <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> are ignored.
             </para>
@@ -718,7 +718,7 @@
             one each. Cut as <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/> cuts.
             </summary>
         </member>
-        <member name="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean)">
+        <member name="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)">
             <summary>
             Sends a message the player wrote in the game's own form, with the category the player picked. It goes at once,
             without waiting for the send interval: a player often quits right after writing.
@@ -752,19 +752,46 @@
             <param name="attachDetails">true when the player chose to attach technical details</param>
             <param name="attachScreenshot">true to send the picture <see cref="M:HintDotSdk.Core.HintDotClient.KeepScreenshot(System.Byte[])"/> took with the message,
             when the player chose to attach it. Every call drops the kept picture, sent or not</param>
+            <param name="attachSave">true to send the save <see cref="M:HintDotSdk.Core.HintDotClient.CaptureFeedbackSave(System.Action{System.Int64})"/> took with the message, when
+            the player chose to attach it. The message does not wait for it: a save still compressing follows once it
+            is ready. Every call drops the kept save, sent or not</param>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.KeepScreenshot(System.Byte[])">
             <summary>
             Keeps <paramref name="jpeg"/>, the frame the engine layer took when the player opened the feedback form, for
-            the next <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean)"/> with <c>attachScreenshot</c>. A new picture replaces the kept one, and
+            the next <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/> with <c>attachScreenshot</c>. A new picture replaces the kept one, and
             <c>null</c> drops it (a capture that failed). Kept in memory only until that call. Thread-safe.
             </summary>
             <param name="jpeg">a JPEG of at most <see cref="F:HintDotSdk.Core.ScreenshotRules.MaxBytes"/> bytes and
             <see cref="F:HintDotSdk.Core.ScreenshotRules.MaxSide"/> pixels on a side, or <c>null</c>. Not copied: do not change it after</param>
         </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.SetFeedbackSaveProvider(System.Func{HintDotSdk.Core.HintDotSave})">
+            <summary>
+            Registers the game's save provider, which <see cref="M:HintDotSdk.Core.HintDotClient.CaptureFeedbackSave(System.Action{System.Int64})"/> calls: it returns the save to
+            attach to a feedback message (<see cref="M:HintDotSdk.Core.HintDotSave.FromBytes(System.String,System.Byte[],System.Nullable{System.DateTime})"/> or <see cref="M:HintDotSdk.Core.HintDotSave.FromFile(System.String,System.String,System.Nullable{System.DateTime})"/>), or
+            <c>null</c> when there is none now. A game that can serialise its state at any moment returns a fresh
+            snapshot, one that cannot returns its last checkpoint. <c>null</c> removes the provider. Thread-safe.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.CaptureFeedbackSave(System.Action{System.Int64})">
+            <summary>
+            Takes the player's save for the next <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/> with <c>attachSave</c>, at the moment the
+            player decided to report, before the form opens: by the time they send, a checkpoint may have been written
+            over. Calls the save provider on this thread, then copies and gzip-compresses the save on a worker thread, so
+            a large file never stalls a frame. A new capture replaces the kept one. With consent the copy is kept on
+            disk, without consent in memory only.
+            </summary>
+            <remarks>
+            Never throws. No provider, a provider that throws or returns a save with neither bytes nor a file, a file
+            that cannot be read, or a save over 50 MB after compression ends with -1 and a warning. A provider that
+            returns <c>null</c> ends with -1 and no warning.
+            </remarks>
+            <param name="done">called once with the save's size in bytes after compression, or -1 when there is none.
+            Called on the worker thread, or on this one when the capture ends at once; may be <c>null</c></param>
+        </member>
         <member name="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)">
             <summary>
-            Keeps one line of the game's log in memory for a message that attaches it (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean)"/>): the
+            Keeps one line of the game's log in memory for a message that attaches it (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>): the
             last <see cref="F:HintDotSdk.Core.LogTail.MaxLength"/> characters, every absolute path cut to its file name. Never written to
             disk or sent otherwise. The engine layer feeds every line, whatever <see cref="F:HintDotSdk.Core.HintDotConfig.ReportLevel"/>
             sends as events.
@@ -841,7 +868,7 @@
             writes the queue to disk. With a <see cref="F:HintDotSdk.Core.HintDotHost.QuitTransport"/> it then sends the queue and
             blocks the calling thread for the answers up to <see cref="F:HintDotSdk.Core.HintDotConfig.QuitSendWait"/> in all
             (<see cref="M:HintDotSdk.Core.Dispatcher.SendOnQuit(HintDotSdk.Core.ITransport,System.TimeSpan,System.Boolean)"/>). Without consent or after an opt-out only the player's messages held in
-            memory (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean)"/>) are sent, never the queue. What was not stored by then the next launch
+            memory (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>) are sent, never the queue. What was not stored by then the next launch
             sends. Cancels nothing and needs no frames. Later calls are ignored.
             </summary>
         </member>
@@ -955,6 +982,13 @@
             frame rate. On by default: one counter per frame on the main thread.
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.SaveFilesOnWifiOnly">
+            <summary>
+            Whether a feedback message's save file waits for an unmetered connection (Wi-Fi, Ethernet) before it is
+            uploaded, so a player's mobile data is not spent on up to 50 MB. On by default. The message and its
+            screenshot never wait. See <see cref="F:HintDotSdk.Core.HintDotHost.IsUnmetered"/>.
+            </summary>
+        </member>
         <member name="F:HintDotSdk.Core.HintDotConfig.QuitSendWait">
             <summary>
             How long <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> may wait in all for the answers to what it sends through
@@ -985,6 +1019,12 @@
         </member>
         <member name="F:HintDotSdk.Core.HintDotHost.IsOnline">
             <summary>False while the device has no network at all (<c>internetReachability</c>).</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.IsUnmetered">
+            <summary>
+            False while the connection is metered (mobile data): a save file then waits when
+            <see cref="F:HintDotSdk.Core.HintDotConfig.SaveFilesOnWifiOnly"/> is on. True by default, for a desktop.
+            </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotHost.DataDirectory">
             <summary>
@@ -1116,6 +1156,40 @@
         <member name="M:HintDotSdk.Core.HintDotEvent.Iso(System.DateTime)">
             <summary>A UTC time as the server reads it: ISO-8601 with milliseconds and <c>Z</c>.</summary>
         </member>
+        <member name="T:HintDotSdk.Core.HintDotSave">
+            <summary>
+            The player's save, as the game's save provider hands it to the SDK when the player opens the feedback form
+            (<see cref="M:HintDotSdk.Core.HintDotClient.SetFeedbackSaveProvider(System.Func{HintDotSdk.Core.HintDotSave})"/>): either its bytes or the path of its file, with a name and
+            when it was written. The developer loads it to play from where the player was.
+            </summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotSave.Name">
+            <summary>The name the developer sees and downloads it under, as <c>slot1.sav</c>.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotSave.Bytes">
+            <summary>The save's content, or <c>null</c> for a file at <see cref="P:HintDotSdk.Core.HintDotSave.Path"/>.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotSave.Path">
+            <summary>The save's file, or <c>null</c> for <see cref="P:HintDotSdk.Core.HintDotSave.Bytes"/>.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotSave.SavedAtUtc">
+            <summary>
+            When the game wrote it, UTC, or <c>null</c>: then a file's modification time is used, and for bytes the
+            moment they were captured.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotSave.FromBytes(System.String,System.Byte[],System.Nullable{System.DateTime})">
+            <summary>A save the game serialised now, or holds in memory. The bytes are copied when captured.</summary>
+            <param name="name">the name to download it under; <c>null</c> or empty gives <c>save</c></param>
+            <param name="bytes">its content</param>
+            <param name="savedAtUtc">when it was written, UTC; <c>null</c> for the moment it is captured</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotSave.FromFile(System.String,System.String,System.Nullable{System.DateTime})">
+            <summary>A save file on disk, as the game's last checkpoint. It is copied when captured.</summary>
+            <param name="path">the file</param>
+            <param name="name">the name to download it under; <c>null</c> gives the file's own name</param>
+            <param name="savedAtUtc">when it was written, UTC; <c>null</c> for the file's modification time</param>
+        </member>
         <member name="T:HintDotSdk.Core.HintDotStatus">
             <summary>
             What the SDK holds and how sending goes, for a developer's debug overlay. A snapshot: it does not change
@@ -1144,7 +1218,7 @@
         <member name="M:HintDotSdk.Core.HttpClientTransport.Post(System.String,System.String,System.Action{HintDotSdk.Core.HttpResult})">
             <inheritdoc />
         </member>
-        <member name="M:HintDotSdk.Core.HttpClientTransport.PostJpeg(System.String,System.String,System.Byte[],System.Action{HintDotSdk.Core.HttpResult})">
+        <member name="M:HintDotSdk.Core.HttpClientTransport.PostFile(System.String,System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.String},System.Byte[],System.String,System.Action{HintDotSdk.Core.HttpResult})">
             <inheritdoc />
         </member>
         <member name="T:HintDotSdk.Core.IClock">
@@ -1204,12 +1278,20 @@
             calls <paramref name="done"/> exactly once, from any thread and possibly before returning.
             </summary>
         </member>
-        <member name="M:HintDotSdk.Core.ITransport.PostJpeg(System.String,System.String,System.Byte[],System.Action{HintDotSdk.Core.HttpResult})">
+        <member name="M:HintDotSdk.Core.ITransport.PostFile(System.String,System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.String},System.Byte[],System.String,System.Action{HintDotSdk.Core.HttpResult})">
             <summary>
-            POSTs <paramref name="jpeg"/> as <c>image/jpeg</c> to <paramref name="url"/> with the app's key in the
-            <c>X-Api-Key</c> header, and calls <paramref name="done"/> exactly once, from any thread and possibly before
-            returning. Used for a feedback message's screenshot.
+            POSTs a file to <paramref name="url"/> with the app's key in the <c>X-Api-Key</c> header and its
+            <c>Content-Length</c>, and calls <paramref name="done"/> exactly once, from any thread and possibly before
+            returning. Used for a feedback message's screenshot and save file. A file that cannot be read ends with
+            status 0.
             </summary>
+            <param name="url">where to send it</param>
+            <param name="apiKey">the app's key</param>
+            <param name="contentType">the body's type, as <c>image/jpeg</c></param>
+            <param name="headers">further headers, may be <c>null</c>. Their values are ASCII</param>
+            <param name="body">the bytes to send, or <c>null</c> to send the file at <paramref name="path"/></param>
+            <param name="path">a file to send, read from disk as it goes, when <paramref name="body"/> is <c>null</c></param>
+            <param name="done">called with the result</param>
         </member>
         <member name="T:HintDotSdk.Core.HttpResult">
             <summary>What a request ended with.</summary>
@@ -1270,7 +1352,7 @@
         <member name="T:HintDotSdk.Core.LogTail">
             <summary>
             The game's last log lines, kept in memory for a player's message that attaches them
-            (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean)"/>). Never written to disk, never sent otherwise.
+            (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>). Never written to disk, never sent otherwise.
             </summary>
             <remarks>
             Every absolute path is cut to its file name as the line comes in (<see cref="M:HintDotSdk.Core.CrashLog.Scrub(System.String)"/>), so nothing

@@ -36,6 +36,9 @@ namespace HintDotSdk
         private static ErrorHook errorHook;
         private static bool silent;
 
+        /* The game's save provider, kept from before Init and handed to the client it starts. */
+        private static Func<HintDotSave> saveProvider;
+
         /// <summary>True once <see cref="Init"/> has started the SDK in this run.</summary>
         public static bool IsInitialized
         {
@@ -166,6 +169,7 @@ namespace HintDotSdk
                         VerboseLog = settings.VerboseLog,
                         /* Play Mode's frame rate says nothing about players' machines. */
                         CollectFps = settings.CollectFps && !Application.isEditor,
+                        SaveFilesOnWifiOnly = settings.SaveFilesOnWifiOnly,
                         /* Leaving Play mode quits too, and must not stall the Editor: the send starts, nothing waits. */
                         QuitSendWait = Application.isEditor ? TimeSpan.Zero : HintDotConfig.DefaultQuitSendWait,
                     },
@@ -175,6 +179,7 @@ namespace HintDotSdk
                         /* UnityWebRequest answers in the player loop, which a waiting quit blocks. A browser has no threads. */
                         QuitTransport = Browser ? null : new HttpClientTransport(HintDotConfig.DefaultQuitSendWait),
                         IsOnline = () => created.Online,
+                        IsUnmetered = () => created.Unmetered,
                         DataDirectory = Application.persistentDataPath,
                         Log = log,
                         DeviceProps = () => new Dictionary<string, object>(device),
@@ -184,6 +189,7 @@ namespace HintDotSdk
                         WatchHangs = !Application.isEditor && !Browser,
                     });
                 started.Start();
+                started.SetFeedbackSaveProvider(saveProvider);
                 Pending.ReplayInto(started, log);
                 created.Attach(started, OnQuitting);
                 errorHook = new ErrorHook(started);
@@ -353,8 +359,10 @@ namespace HintDotSdk
         /// characters of the game's log go with the message, every absolute path cut to its file name</param>
         /// <param name="attachScreenshot">true when the player ticked "Attach screenshot": the frame
         /// <see cref="CaptureFeedbackScreenshot"/> took goes with the message. Without a capture the text goes alone</param>
+        /// <param name="attachSave">true when the player ticked "Attach save": the save
+        /// <see cref="CaptureFeedbackSave"/> took goes after the message. Without a capture the text goes alone</param>
         public static void SendFeedback(string text, string category = null, IDictionary<string, object> props = null,
-            bool attachDetails = false, bool attachScreenshot = false)
+            bool attachDetails = false, bool attachScreenshot = false, bool attachSave = false)
         {
             HintDotClient current;
             lock (Gate)
@@ -369,7 +377,65 @@ namespace HintDotSdk
                 return;
             }
 
-            current.SendFeedback(text, category, props, attachDetails, attachScreenshot);
+            current.SendFeedback(text, category, props, attachDetails, attachScreenshot, attachSave);
+        }
+
+        /// <summary>
+        /// Registers the game's save provider, which <see cref="CaptureFeedbackSave"/> calls on the main thread: it
+        /// returns the player's save (<see cref="HintDotSave.FromBytes"/> or <see cref="HintDotSave.FromFile"/>), or
+        /// <c>null</c> when there is none now. A game that can serialise its state at any moment returns a fresh
+        /// snapshot, so the developer loads the game where the player was. One that cannot returns its last checkpoint,
+        /// and the message's session shows what the player did after it. May be called before <see cref="Init"/>.
+        /// <c>null</c> removes it.
+        /// </summary>
+        public static void SetFeedbackSaveProvider(Func<HintDotSave> provider)
+        {
+            HintDotClient current;
+            lock (Gate)
+            {
+                saveProvider = provider;
+                current = client;
+            }
+
+            current?.SetFeedbackSaveProvider(provider);
+        }
+
+        /// <summary>
+        /// Takes the player's save for the next <see cref="SendFeedback"/> with <c>attachSave</c>. Call it with
+        /// <see cref="CaptureFeedbackScreenshot"/>, when the player presses the game's "report a bug" button: by the
+        /// time they send, a checkpoint may have been written over. The provider runs now, on this thread. The save is
+        /// then copied and gzip-compressed on a worker thread, so a large file never stalls a frame.
+        /// </summary>
+        /// <remarks>
+        /// A save may hold the player's name or what they typed, so the game's form offers an "Attach save" check, off
+        /// until the player ticks it, with the size <paramref name="captured"/> gives. The service takes up to 50 MB
+        /// after compression: a larger save is not sent, with a console warning, and the message still goes. The save
+        /// is uploaded after its message, over Wi-Fi only by default (<see cref="HintDotSettings.SaveFilesOnWifiOnly"/>).
+        /// Without consent it is kept in memory only. A save the developer downloads came through the game's public
+        /// key: load it as the player's word, never with a deserializer that can run code (<c>BinaryFormatter</c>).
+        /// Ignored, with a warning, before <see cref="Init"/>.
+        /// </remarks>
+        /// <param name="captured">called on the main thread with the save's size in bytes after compression, or -1 when
+        /// there is none (no provider, it failed, or the save is too large). May be <c>null</c></param>
+        public static void CaptureFeedbackSave(Action<long> captured = null)
+        {
+            HintDotClient current;
+            HintDotRunner host;
+            lock (Gate)
+            {
+                current = client;
+                host = runner;
+            }
+
+            if (current == null || host == null)
+            {
+                Debug.LogWarning(UnityLog.Prefix
+                                 + "HintDot.CaptureFeedbackSave was called before HintDot.Init: no save is taken.");
+                captured?.Invoke(-1);
+                return;
+            }
+
+            current.CaptureFeedbackSave(captured == null ? (Action<long>)null : size => host.RunOnMainThread(() => captured(size)));
         }
 
         /// <summary>

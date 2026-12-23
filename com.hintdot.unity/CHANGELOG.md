@@ -21,6 +21,12 @@
   dropped, so a hidden part never leaves the device.
 - **The Basic sample's feedback form** shows the picture with an "Attach screenshot" check, ticked until the player
   unticks it. Mark up, or a press on the picture, opens it over the whole screen with a pen, Hide, Undo, Clear and Done.
+- **A save file with a feedback message:** `HintDot.SetFeedbackSaveProvider` registers the game's provider (it may be
+  called before `Init`), `HintDot.CaptureFeedbackSave` takes the save with the screenshot and reports its size on the
+  main thread, and `SendFeedback(..., attachSave: true)` sends it after the message. The save is compressed off the
+  main thread and uploaded from disk with `UploadHandlerFile`, up to 50 MB after compression. `SaveFilesOnWifiOnly` in
+  the settings, on by default, holds it on mobile data. The Basic sample's form offers "Attach save" with its size,
+  off until the player ticks it.
 
 ## 0.1.0-rc.8
 

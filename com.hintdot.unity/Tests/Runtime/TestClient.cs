@@ -144,7 +144,8 @@ namespace HintDotSdk.Tests
                 /* Never answers: the tests read the queue, not the network. */
             }
 
-            public void PostJpeg(string url, string apiKey, byte[] jpeg, Action<HttpResult> done)
+            public void PostFile(string url, string apiKey, string contentType, IDictionary<string, string> headers,
+                byte[] body, string path, Action<HttpResult> done)
             {
                 /* Never answers, as Post. */
             }

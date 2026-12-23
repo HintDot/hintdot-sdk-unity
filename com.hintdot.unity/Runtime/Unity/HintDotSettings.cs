@@ -86,5 +86,13 @@ namespace HintDotSdk
 
         /// <summary>The default <see cref="ScreenshotQuality"/>, as Sentry's screenshots: a few hundred KB at 1280.</summary>
         public const int DefaultScreenshotQuality = 75;
+
+        /// <summary>
+        /// Whether a feedback message's save file (<see cref="HintDot.CaptureFeedbackSave"/>) waits for Wi-Fi or a
+        /// cable before it is uploaded, so a player's mobile data is not spent on up to 50 MB. On by default. The message
+        /// and its screenshot never wait.
+        /// </summary>
+        [Tooltip("Upload a feedback save file only over Wi-Fi or a cable. The message and its screenshot never wait.")]
+        public bool SaveFilesOnWifiOnly = true;
     }
 }

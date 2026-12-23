@@ -49,12 +49,25 @@ namespace HintDotSdk.Samples
         /* The captured frame for the form's preview, null until it arrives or when the capture failed. */
         private Texture2D feedbackPreview;
 
+        /*
+         * The save captured with the picture: its size after compression, -1 when there is none, -2 while it is taken.
+         * Off by default: the player does not see what a save holds, as with the details.
+         */
+        private long feedbackSaveSize = -1;
+        private bool feedbackSave;
+
         /* The player's marks on the picture, made the first time the editor opens. While open it covers the screen. */
         private HintDotSampleMarkup feedbackMarkup;
         private bool feedbackMarking;
 
         private void Awake()
         {
+            /*
+             * A game hands over its own save. The sample's state is one level number, serialised on demand. Set before
+             * the check below: the SDK may already run, started by the settings asset before the scene loaded.
+             */
+            HintDot.SetFeedbackSaveProvider(() => HintDotSave.FromBytes("sample-save.json",
+                System.Text.Encoding.UTF8.GetBytes("{\"level\":" + level + "}")));
             if (settings == null || HintDot.IsInitialized)
             {
                 return;
@@ -189,6 +202,9 @@ namespace HintDotSdk.Samples
                     DropPreview();
                     feedbackPreview = preview;
                 });
+                /* The save at the same moment: by the time the player sends, a checkpoint may be written over. */
+                feedbackSaveSize = -2;
+                HintDot.CaptureFeedbackSave(size => feedbackSaveSize = size);
                 feedbackOpensAt = Time.frameCount + 1;
             }
 
@@ -240,6 +256,16 @@ namespace HintDotSdk.Samples
                 }
             }
 
+            if (feedbackSaveSize >= 0)
+            {
+                feedbackSave = GUILayout.Toggle(feedbackSave, "Attach save (" + Kilobytes(feedbackSaveSize) + ")");
+                GUILayout.Label("Your progress, to replay the bug.");
+            }
+            else if (feedbackSaveSize == -2)
+            {
+                GUILayout.Label("Taking the save...");
+            }
+
             GUILayout.BeginHorizontal();
             GUI.enabled = feedbackText.Trim().Length > 0;
             if (GUILayout.Button("Send"))
@@ -252,7 +278,7 @@ namespace HintDotSdk.Samples
 
                 HintDot.SendFeedback(feedbackText, FeedbackCategoryValues[feedbackCategory],
                     new Dictionary<string, object> { ["level"] = level }, feedbackDetails,
-                    feedbackScreenshot && feedbackPreview != null);
+                    feedbackScreenshot && feedbackPreview != null, feedbackSave && feedbackSaveSize >= 0);
                 CloseFeedback();
             }
 
@@ -272,7 +298,16 @@ namespace HintDotSdk.Samples
             feedbackCategory = 0;
             feedbackDetails = false;
             feedbackScreenshot = true;
+            feedbackSave = false;
+            feedbackSaveSize = -1;
             DropPreview();
+        }
+
+        private static string Kilobytes(long bytes)
+        {
+            return bytes >= 1024 * 1024
+                ? (bytes / (1024f * 1024f)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB"
+                : System.Math.Max(1, bytes / 1024) + " KB";
         }
 
         private void DropPreview()
