@@ -4,6 +4,9 @@
   "displayName": "HintDot",
   "description": "Event analytics for PC games: sessions, levels, errors and hardware, queued on disk for offline play.",
   "unity": "2022.3",
+  "dependencies": {
+    "com.unity.modules.androidjni": "1.0.0"
+  },
   "license": "MIT",
   "documentationUrl": "https://github.com/HintDot/hintdot-sdk-unity#readme",
   "changelogUrl": "https://github.com/HintDot/hintdot-sdk-unity/blob/main/com.hintdot.unity/CHANGELOG.md",

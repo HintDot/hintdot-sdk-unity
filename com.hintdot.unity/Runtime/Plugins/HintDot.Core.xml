@@ -434,6 +434,34 @@
         <member name="M:HintDotSdk.Core.EventRules.Cut(System.String,System.Int32)">
             <summary><paramref name="text"/> cut to <paramref name="max"/> characters. <c>null</c> stays <c>null</c>.</summary>
         </member>
+        <member name="T:HintDotSdk.Core.ExitCause">
+            <summary>
+            Why a session the game never closed ended, as <c>session_end</c> says it: from the crash report, the
+            system's record of the run and the freeze watch, in that order of trust.
+            </summary>
+        </member>
+        <member name="P:HintDotSdk.Core.ExitCause.Cause">
+            <summary><c>crash</c>, <c>hang</c>, <c>memory</c>, <c>user</c> or <c>unknown</c>.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.ExitCause.Anr">
+            <summary>True when Android closed the game as not responding.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.ExitCause.Foreground">
+            <summary>Whether the player saw the game as it ended. <c>null</c> without a record.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ExitCause.Of(System.Boolean,HintDotSdk.Core.ProcessExit,System.Boolean)">
+            <summary>The cause of the end of a session.</summary>
+            <param name="crashed">a crash report of the session was found</param>
+            <param name="exit">the system's record of its run (<see cref="M:HintDotSdk.Core.ExitCause.Find(System.Collections.Generic.IEnumerable{HintDotSdk.Core.ProcessExit},HintDotSdk.Core.SessionSnapshot)"/>), or <c>null</c></param>
+            <param name="stalled">the main thread was frozen when the session was last saved</param>
+        </member>
+        <member name="M:HintDotSdk.Core.ExitCause.Find(System.Collections.Generic.IEnumerable{HintDotSdk.Core.ProcessExit},HintDotSdk.Core.SessionSnapshot)">
+            <summary>
+            The newest record of the run a session was played in: its process id, and a time not before the
+            session's start, since the system gives an id again. <c>null</c> when there is none or the session's
+            process id is not known (0, saved by an older SDK).
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.FeedbackRules">
             <summary>
             The server's rules for a player's message (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>), checked before it is
@@ -524,6 +552,19 @@
             <paramref name="histogram"/> is <c>null</c>. Pure.
             </summary>
         </member>
+        <member name="T:HintDotSdk.Core.Freeze">
+            <summary>A freeze the game came back from: how long the main thread did not tick while the game was in front.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.Freeze.#ctor(System.DateTime,System.TimeSpan)">
+            <param name="since">the last tick before the freeze, UTC</param>
+            <param name="duration">from that tick to the next one</param>
+        </member>
+        <member name="P:HintDotSdk.Core.Freeze.Since">
+            <summary>The last tick before the freeze, UTC.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.Freeze.Duration">
+            <summary>From <see cref="P:HintDotSdk.Core.Freeze.Since"/> to the tick that ended the freeze.</summary>
+        </member>
         <member name="T:HintDotSdk.Core.GameStart">
             <summary>
             The start of the game as the first session of its process carries it: how far it got and how long it took,
@@ -569,14 +610,16 @@
         <member name="T:HintDotSdk.Core.HangWatch">
             <summary>
             Notices that the main thread stopped ticking while the game was in the foreground: a freeze. The
-            main thread reports each tick with <see cref="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)"/>. <see cref="M:HintDotSdk.Core.HangWatch.Check"/>, once a second on the
-            watch's own thread, reports a stall once the last beat is <see cref="F:HintDotSdk.Core.HangWatch.Threshold"/> old.
+            main thread reports each tick with <see cref="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)"/>, which returns the freeze it ended.
+            <see cref="M:HintDotSdk.Core.HangWatch.Check"/>, twice a second on the watch's own thread, reports a stall once the last beat is
+            <see cref="F:HintDotSdk.Core.HangWatch.Threshold"/> old, for the game that never comes back.
             </summary>
             <remarks>
             An unfocused or paused game is not watched: Unity may stop calling <c>Update</c> then. A gap in
             the checks themselves longer than the threshold means the whole process or the machine was
             suspended (sleep, a debugger), not a freeze, and starts the count again. One stall is reported once.
-            The next beat ends it. Thread-safe.
+            The next beat ends it. A freeze the game came back from is held to a stricter rule: any gap in the checks
+            over <see cref="F:HintDotSdk.Core.HangWatch.MaxCheckGap"/> during it drops it, as a short suspension looks the same. Thread-safe.
             </remarks>
         </member>
         <member name="F:HintDotSdk.Core.HangWatch.Threshold">
@@ -585,19 +628,39 @@
             5 seconds without reading its messages (<c>IsHungAppWindow</c>).
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.HangWatch.SurvivedThreshold">
+            <summary>How long a freeze the game came back from must have lasted to be reported by <see cref="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)"/>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HangWatch.MaxCheckGap">
+            <summary>
+            The longest gap between two checks that still proves the process was running. Over it the process may have
+            been suspended or the clock set forward, and the time without a tick says nothing.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.HangWatch.#ctor(HintDotSdk.Core.IClock,System.Func{System.DateTime,System.Boolean})">
             <param name="clock">the device clock</param>
             <param name="onStall">called on the checking thread with the last beat's time. Returns
             <c>false</c> when it could not record the stall, and it is offered again at the next check</param>
         </member>
+        <member name="M:HintDotSdk.Core.HangWatch.Reset(System.DateTime,System.Boolean)">
+            <summary>
+            Starts the count again at <paramref name="now"/>, as if the game had not ticked yet: at the start and at each
+            new session. The time up to the next <see cref="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)"/> is never returned as a freeze, but a stall in it
+            is still reported by <see cref="M:HintDotSdk.Core.HangWatch.Check"/>.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)">
-            <summary>A main-thread tick at <paramref name="now"/>. <paramref name="active"/> is false while the game is unfocused or paused.</summary>
+            <summary>
+            A main-thread tick at <paramref name="now"/>. <paramref name="active"/> is false while the game is
+            unfocused or paused. Returns the freeze this tick ended, <see cref="F:HintDotSdk.Core.HangWatch.SurvivedThreshold"/> or longer, or
+            <c>null</c>. The game must have been active at its start, whatever <paramref name="active"/> says now.
+            </summary>
         </member>
         <member name="M:HintDotSdk.Core.HangWatch.Check">
-            <summary>Looks at the time since the last beat and reports a stall. Called once a second by <see cref="M:HintDotSdk.Core.HangWatch.Run"/>, by hand in tests.</summary>
+            <summary>Looks at the time since the last beat and reports a stall. Called twice a second by <see cref="M:HintDotSdk.Core.HangWatch.Run"/>, by hand in tests.</summary>
         </member>
         <member name="M:HintDotSdk.Core.HangWatch.Run">
-            <summary>Starts the background thread that calls <see cref="M:HintDotSdk.Core.HangWatch.Check"/> every second. Idempotent.</summary>
+            <summary>Starts the background thread that calls <see cref="M:HintDotSdk.Core.HangWatch.Check"/> every half a second. Idempotent.</summary>
         </member>
         <member name="M:HintDotSdk.Core.HangWatch.Dispose">
             <summary>Stops the background thread, if running.</summary>
@@ -684,6 +747,15 @@
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.HeartbeatEvent">
             <summary>The name of the SDK's keep-alive event.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.FreezeEvent">
+            <summary>
+            The name of the event for a freeze the game came back from: <c>duration_ms</c>, and <c>loading</c> when
+            <see cref="M:HintDotSdk.Core.HintDotClient.SetLoading(System.Boolean)"/> was on during it. Its time is the last tick before the freeze.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.MaxFreezesPerSession">
+            <summary>The most <see cref="F:HintDotSdk.Core.HintDotClient.FreezeEvent"/> events a session sends. Further freezes are not reported.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.CrashEvent">
             <summary>
@@ -874,7 +946,8 @@
             every <see cref="F:HintDotSdk.Core.HintDotClient.SaveInterval"/>, sends a <c>heartbeat</c> at once when the focused session has
             queued nothing for <see cref="F:HintDotSdk.Core.HintDotClient.HeartbeatInterval"/> and the device is online, and sends when a
             send is due. Each call tells the freeze watch (<see cref="F:HintDotSdk.Core.HintDotHost.WatchHangs"/>) the main thread
-            is alive, so call it from the main thread only.
+            is alive, so call it from the main thread only. The tick after a freeze of
+            <see cref="F:HintDotSdk.Core.HangWatch.SurvivedThreshold"/> or more queues a <see cref="F:HintDotSdk.Core.HintDotClient.FreezeEvent"/>.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.Frame">
@@ -909,8 +982,8 @@
         <member name="M:HintDotSdk.Core.HintDotClient.SetLoading(System.Boolean)">
             <summary>
             Marks a load the game blocks on, such as a scene load: <c>true</c> before it, <c>false</c> after it.
-            The seconds with any loading in them are left out of the frame rate. Optional: a game that never calls
-            it is measured whole.
+            The seconds with any loading in them are left out of the frame rate, and a freeze during it is marked
+            <c>loading</c>. Optional: a game that never calls it is measured whole.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.SetQuality(System.String)">
@@ -1138,6 +1211,17 @@
             The folder Unity's crash handler writes this run's report to
             (<c>UnityEngine.Windows.CrashReporting.crashReportFolder</c>), read when a session was left open
             to tell a crash from a kill. <c>null</c> where there is none (other platforms, the Editor).
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.ProcessId">
+            <summary>This run's process id where <see cref="F:HintDotSdk.Core.HintDotHost.RecentExits"/> tells of ended runs, else 0.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.RecentExits">
+            <summary>
+            The system's records of how recent runs of the game ended (<c>getHistoricalProcessExitReasons</c> on
+            Android 11 and later), read once when a session was left open, on the thread that calls
+            <see cref="M:HintDotSdk.Core.HintDotClient.Start"/>. <c>null</c> where the system keeps none. When it throws, the
+            session ends as without records.
             </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotHost.WatchHangs">
@@ -1578,6 +1662,27 @@
             <paramref name="ticksPerSecond"/> the kernel's clock ticks. <c>null</c> when either is not as expected. Pure.
             </summary>
         </member>
+        <member name="T:HintDotSdk.Core.ProcessExit">
+            <summary>
+            Why the system says an earlier run of the game ended, as Android 11 and later keeps it
+            (<c>android.app.ApplicationExitInfo</c>). No other system tells it.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ProcessExit.ProcessId">
+            <summary>The run's process id. The system gives it to another process later.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ProcessExit.At">
+            <summary>When the run ended, device time UTC.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ProcessExit.Reason">
+            <summary>Android's reason, a <c>REASON_</c> constant of <c>ApplicationExitInfo</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ProcessExit.Importance">
+            <summary>
+            How much the run mattered to the player as it ended, an <c>IMPORTANCE_</c> constant of
+            <c>ActivityManager.RunningAppProcessInfo</c>.
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.QueueWriter">
             <summary>
             Writes an <see cref="T:HintDotSdk.Core.EventQueue"/>'s buffered events to disk on a thread of its own, so that
@@ -1745,6 +1850,12 @@
             <summary>
             Set while the main thread is frozen (<see cref="T:HintDotSdk.Core.HangWatch"/>): the last tick before the freeze,
             device time UTC. <c>null</c> otherwise.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.ProcessId">
+            <summary>
+            The process the session was last saved in (<see cref="F:HintDotSdk.Core.HintDotHost.ProcessId"/>), to find the system's
+            record of its end. 0 when not known.
             </summary>
         </member>
         <member name="F:HintDotSdk.Core.SessionSnapshot.FrameSeconds">
@@ -1923,6 +2034,9 @@
         </member>
         <member name="P:HintDotSdk.Core.SessionTracker.Current">
             <summary>The open session as it stands, or <c>null</c> when none is open.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.SessionTracker.IsOpen">
+            <summary>True while a session is open. Copies nothing, so it may be asked every frame.</summary>
         </member>
         <member name="P:HintDotSdk.Core.SessionTracker.Active">
             <summary>True while the game has focus and is not paused.</summary>

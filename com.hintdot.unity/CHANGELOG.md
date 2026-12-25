@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Why Android closed the game:** on Android 11 and later the next launch reads the system's own reason. A session the
+  game never closed now tells an "app not responding" (ANR), a crash, a lack of memory and a player who closed the game
+  apart. No permission is needed, and no thread dump leaves the device.
+- **Freezes the game came back from:** a freeze of 2 seconds or more is reported with its length, and marked when it
+  happened between `HintDot.SetLoading(true)` and `SetLoading(false)`. Not in the Editor and not in the browser.
 - **iOS builds report the platform `ios`** instead of `iphoneplayer`, and the package carries Apple's privacy manifest
   (`PrivacyInfo.xcprivacy`). iOS itself is not tested yet.
 - **How long the game takes to start:** the end of a launch's first session carries the time from the start of the
