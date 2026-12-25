@@ -8,7 +8,7 @@
 - **Freezes the game came back from:** a freeze of 2 seconds or more is reported with its length, and marked when it
   happened between `HintDot.SetLoading(true)` and `SetLoading(false)`. Not in the Editor and not in the browser.
 - **iOS builds report the platform `ios`** instead of `iphoneplayer`, and the package carries Apple's privacy manifest
-  (`PrivacyInfo.xcprivacy`). iOS itself is not tested yet.
+  (`PrivacyInfo.xcprivacy`). Tested on an iPhone with Unity 2022.3.
 - **How long the game takes to start:** the end of a launch's first session carries the time from the start of the
   process to the first frame, on Windows, macOS and Linux, and whether it was the first launch of this build. Call
   `HintDot.GameReady()` when the player can play, usually when the main menu is up, to have that time too, and the share
