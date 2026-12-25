@@ -39,7 +39,7 @@ namespace HintDotSdk
 
         /// <summary>
         /// <c>windows</c>, <c>macos</c> or <c>linux</c> for the players and the Editor on those systems,
-        /// <c>webgl</c> for a WebGL player. Any other platform's Unity name in lower case.
+        /// <c>webgl</c> for a WebGL player, <c>ios</c> for an iPhone or iPad. Any other platform's Unity name in lower case.
         /// </summary>
         public static string Platform(RuntimePlatform platform)
         {
@@ -59,6 +59,8 @@ namespace HintDotSdk
                     return "linux";
                 case RuntimePlatform.WebGLPlayer:
                     return "webgl";
+                case RuntimePlatform.IPhonePlayer:
+                    return "ios";
                 default:
                     return platform.ToString().ToLowerInvariant();
             }

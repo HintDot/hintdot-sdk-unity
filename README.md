@@ -11,7 +11,11 @@ crashes and hardware, queued on disk for offline play. Unity 2022.3 or later.
 - **WebGL:** works without threads. The queue is kept in the browser's IndexedDB, and leaving the tab
   sends what is queued. There is no freeze watch.
 - **Not supported yet:** Android and iOS. Nothing blocks a build for them, but the SDK is not tested
-  there, and iOS shows up as `iphoneplayer` instead of `ios`.
+  there.
+- **Apple's privacy manifest:** the package has a `PrivacyInfo.xcprivacy`, which Unity 2022.3.18 and later merges into
+  the Xcode project. It declares an install id, product interaction, crash, performance and other diagnostic data, for
+  analytics, linked to the player and not used for tracking. The player feedback is sent only when your game calls it, so
+  it is not in the file: declare its text, screenshot and save file in your game's own manifest if you use it.
 
 ## Install
 

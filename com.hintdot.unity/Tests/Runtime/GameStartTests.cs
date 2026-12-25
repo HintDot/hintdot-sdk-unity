@@ -1,5 +1,6 @@
 using HintDotSdk.Core;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace HintDotSdk.Tests
 {
@@ -93,6 +94,16 @@ namespace HintDotSdk.Tests
                 counters.Dispose();
                 Assert.DoesNotThrow(() => counters.Dispose());
             }
+        }
+
+        /* Scenario M3: Android's committed memory repeats the memory in RAM, so it is not sent. */
+        [Test]
+        public void CommittedMemory_IsLeftOutOnAndroidOnly()
+        {
+            Assert.That(MemoryCounters.CommittedTells(RuntimePlatform.Android), Is.False);
+            Assert.That(MemoryCounters.CommittedTells(RuntimePlatform.WindowsPlayer), Is.True);
+            Assert.That(MemoryCounters.CommittedTells(RuntimePlatform.LinuxPlayer), Is.True);
+            Assert.That(MemoryCounters.CommittedTells(RuntimePlatform.OSXPlayer), Is.True);
         }
     }
 }

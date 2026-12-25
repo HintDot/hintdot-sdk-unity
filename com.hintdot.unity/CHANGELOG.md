@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **iOS builds report the platform `ios`** instead of `iphoneplayer`, and the package carries Apple's privacy manifest
+  (`PrivacyInfo.xcprivacy`). iOS itself is not tested yet.
 - **How long the game takes to start:** the end of a launch's first session carries the time from the start of the
   process to the first frame, on Windows, macOS and Linux, and whether it was the first launch of this build. Call
   `HintDot.GameReady()` when the player can play, usually when the main menu is up, to have that time too, and the share
