@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **How long the game takes to start:** the end of a launch's first session carries the time from the start of the
+  process to the first frame, on Windows, macOS and Linux, and whether it was the first launch of this build. Call
+  `HintDot.GameReady()` when the player can play, usually when the main menu is up, to have that time too, and the share
+  of players who left while the game was loading. `CollectStartup` in the settings turns it off.
+- **The memory the game takes:** each session's end carries the highest and the median memory, read once a second, also
+  of a session that ran out of memory and crashed. `CollectMemory` in the settings turns it off.
 - **An idea category for feedback:** `HintDot.FeedbackIdea` beside `FeedbackBug` and `FeedbackOther`. The sample's
   form has Bug, Idea and Other.
 - **The app's data deleted on HintDot starts the install again:** every batch names the data epoch it was made for. A batch the server

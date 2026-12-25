@@ -524,6 +524,48 @@
             <paramref name="histogram"/> is <c>null</c>. Pure.
             </summary>
         </member>
+        <member name="T:HintDotSdk.Core.GameStart">
+            <summary>
+            The start of the game as the first session of its process carries it: how far it got and how long it took,
+            counted from the start of the process. Saved with the session, so a game that crashed while loading still
+            sends it on the next launch.
+            </summary>
+            <remarks>Not thread-safe: <see cref="T:HintDotSdk.Core.HintDotClient"/> uses it under its own lock.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.Began">
+            <summary><see cref="F:HintDotSdk.Core.GameStart.Stage"/>: the session began, the first scene is not on screen yet.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.FirstFrame">
+            <summary><see cref="F:HintDotSdk.Core.GameStart.Stage"/>: the first frame of the first scene was reached.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.Ready">
+            <summary><see cref="F:HintDotSdk.Core.GameStart.Stage"/>: the game said the player can play.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.Longest">
+            <summary>The longest time sent. A longer one is a debugger or a machine put to sleep while loading.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.Stage">
+            <summary>The furthest stage reached: <see cref="F:HintDotSdk.Core.GameStart.Began"/>, <see cref="F:HintDotSdk.Core.GameStart.FirstFrame"/> or <see cref="F:HintDotSdk.Core.GameStart.Ready"/>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.FirstFrameMs">
+            <summary>Milliseconds to the first frame. <c>null</c> when not reached or not known.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.ReadyMs">
+            <summary>Milliseconds until the player could play. <c>null</c> when not reached or not known.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.FirstOfBuild">
+            <summary>True on the first launch of this build on this device.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.GameStart.InRange(System.Nullable{System.Int64})">
+            <summary><paramref name="ms"/> when it is above 0 and at most <see cref="F:HintDotSdk.Core.GameStart.Longest"/>, else <c>null</c>. Pure.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.GameStart.AddProps(HintDotSdk.Core.GameStart,System.Collections.Generic.IDictionary{System.String,System.Object})">
+            <summary>
+            The <c>session_end</c> properties of <paramref name="start"/>: <c>start_stage</c>, <c>start_ms</c> and
+            <c>start_ready_ms</c> where known, and <c>start_first</c> 1 on the first launch of the build. Nothing for
+            <c>null</c>. Pure.
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.HangWatch">
             <summary>
             Notices that the main thread stopped ticking while the game was in the foreground: a freeze. The
@@ -570,7 +612,8 @@
             <para>
             Call <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> once, then <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/> every frame or so from the main thread,
             and <see cref="M:HintDotSdk.Core.HintDotClient.OnFocus(System.Boolean)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.OnPause(System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> as Unity reports them.
-            <see cref="M:HintDotSdk.Core.HintDotClient.Frame"/> once per rendered frame counts the frame rate.
+            <see cref="M:HintDotSdk.Core.HintDotClient.Frame"/> once per rendered frame counts the frame rate, <see cref="M:HintDotSdk.Core.HintDotClient.Memory(System.Int64,System.Int64)"/> beside it the memory.
+            <see cref="M:HintDotSdk.Core.HintDotClient.FirstFrame(System.Nullable{System.Int64})"/> and <see cref="M:HintDotSdk.Core.HintDotClient.GameReady(System.Nullable{System.Int64})"/> time the start of the game.
             <see cref="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})"/>, <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)"/> may be
             called from any thread. Calls before
             <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> or after <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> are ignored.
@@ -590,6 +633,12 @@
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.SaveInterval">
             <summary>How often the open session is saved for recovery after a crash.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.MemorySaveStepMb">
+            <summary>
+            A memory peak this much above the last saved one, in MB, saves the session at once: the jump right before
+            an out-of-memory crash is not lost to <see cref="F:HintDotSdk.Core.HintDotClient.SaveInterval"/>.
+            </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.SendInterval">
             <summary>How often queued events are sent in a release build.</summary>
@@ -835,6 +884,28 @@
             is unfocused, paused or loading (<see cref="M:HintDotSdk.Core.HintDotClient.SetLoading(System.Boolean)"/>) leaves its second out.
             </summary>
         </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Memory(System.Int64,System.Int64)">
+            <summary>
+            Hands in the memory the game takes, in bytes: <paramref name="usedBytes"/> what the process holds in RAM,
+            <paramref name="committedBytes"/> what the system promised it. May be called every frame, one reading a
+            second counts. 0 or less is no reading. A peak <see cref="F:HintDotSdk.Core.HintDotClient.MemorySaveStepMb"/> MB above the last saved one
+            saves the session at once. Does nothing when <see cref="F:HintDotSdk.Core.HintDotConfig.CollectMemory"/> is off.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.FirstFrame(System.Nullable{System.Int64})">
+            <summary>
+            The first frame after the game's first scene is loaded, <paramref name="processAgeMs"/> milliseconds after
+            the process started (<see cref="T:HintDotSdk.Core.ProcessAge"/>), <c>null</c> when that is not known. Sent on
+            <c>session_end</c> of the session the process began with, and saved at once. Only the first call counts.
+            Ignored in any other session, and in a process that began without the player's permission to collect.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.GameReady(System.Nullable{System.Int64})">
+            <summary>
+            The player can play now, usually the menu is up. <paramref name="processAgeMs"/> and everything else as in
+            <see cref="M:HintDotSdk.Core.HintDotClient.FirstFrame(System.Nullable{System.Int64})"/>. Only the first call counts, so a game may call it each time its menu opens.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.HintDotClient.SetLoading(System.Boolean)">
             <summary>
             Marks a load the game blocks on, such as a scene load: <c>true</c> before it, <c>false</c> after it.
@@ -980,6 +1051,18 @@
             <summary>
             Whether <see cref="M:HintDotSdk.Core.HintDotClient.Frame"/> counts frames, so <c>session_end</c> carries the session's
             frame rate. On by default: one counter per frame on the main thread.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.CollectMemory">
+            <summary>
+            Whether <see cref="M:HintDotSdk.Core.HintDotClient.Memory(System.Int64,System.Int64)"/> counts readings, so <c>session_end</c> carries the memory the
+            game took. On by default: one reading a second.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.CollectStartup">
+            <summary>
+            Whether the first session of a process carries how the game started
+            (<see cref="M:HintDotSdk.Core.HintDotClient.FirstFrame(System.Nullable{System.Int64})"/>, <see cref="M:HintDotSdk.Core.HintDotClient.GameReady(System.Nullable{System.Int64})"/>). On by default.
             </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotConfig.SaveFilesOnWifiOnly">
@@ -1374,6 +1457,58 @@
         <member name="M:HintDotSdk.Core.LogTail.Clear">
             <summary>Forgets every kept line.</summary>
         </member>
+        <member name="T:HintDotSdk.Core.MemorySnapshot">
+            <summary>A session's memory as saved: what recovery needs when the game was killed.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.MemorySnapshot.PeakMb">
+            <summary>The highest reading, in MB.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.MemorySnapshot.CommittedPeakMb">
+            <summary>The highest reading of the committed memory, in MB. 0 when the platform gave none.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.MemorySnapshot.Steps">
+            <summary>
+            How many readings fell in each step of <see cref="F:HintDotSdk.Core.MemoryStats.StepMb"/> MB, by the step's number. Only
+            steps with a reading are held. Never <c>null</c>.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.MemoryStats">
+            <summary>
+            The game's memory over a session: one reading a second, kept as the highest one and a histogram in steps of
+            <see cref="F:HintDotSdk.Core.MemoryStats.StepMb"/> MB. A second without a reading (a freeze, a suspended machine) is not counted.
+            </summary>
+            <remarks>Not thread-safe: <see cref="T:HintDotSdk.Core.HintDotClient"/> calls it under its own lock.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.MemoryStats.StepMb">
+            <summary>The width of one step of the histogram, in MB: the median is known within it.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.MemoryStats.MaxStep">
+            <summary>The last step of the histogram. A reading above it counts there.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.MemoryStats.PeakMb">
+            <summary>The highest reading so far, in MB. 0 before the first.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.MemoryStats.Add(System.DateTime,System.Int64,System.Int64)">
+            <summary>
+            Hands in a reading at <paramref name="now"/>, device time UTC. Counted at most once a second, so it may be
+            called every frame. <paramref name="usedBytes"/> of 0 or less is no reading.
+            <paramref name="committedBytes"/> of 0 or less leaves only the committed memory out. Returns whether the
+            reading was counted.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.MemoryStats.Reset">
+            <summary>Forgets every reading: a new session starts.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.MemoryStats.Snapshot">
+            <summary>A copy of the readings so far. <c>null</c> when there are none.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.MemoryStats.AddProps(HintDotSdk.Core.MemorySnapshot,System.Collections.Generic.IDictionary{System.String,System.Object})">
+            <summary>
+            The <c>session_end</c> properties of <paramref name="memory"/>: <c>mem_peak_mb</c>, <c>mem_median_mb</c>
+            (within <see cref="F:HintDotSdk.Core.MemoryStats.StepMb"/> MB), <c>mem_seconds</c>, the number of readings, and
+            <c>mem_committed_peak_mb</c> where the platform gave it. Nothing for <c>null</c> or no reading. Pure.
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.CrashInfo">
             <summary>What a Windows minidump says about the crash it was written for.</summary>
         </member>
@@ -1419,6 +1554,28 @@
             <summary>
             Reads the crash from the dump at <paramref name="path"/>. Returns <c>null</c> for a file that is
             not a minidump, is cut short or has no exception. Never throws for I/O.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.ProcessAge">
+            <summary>
+            How long the game's process has run. The age is given once, as the operating system tells it, and counted on
+            by a clock that only goes forward, so a change of the device clock while the game loads does not reach it.
+            </summary>
+            <remarks>Thread-safe: nothing changes after construction.</remarks>
+        </member>
+        <member name="M:HintDotSdk.Core.ProcessAge.#ctor(System.Nullable{System.Int64})">
+            <param name="ageMs">
+            the process's age now, in milliseconds. <c>null</c> or below 0 when the system does not tell it
+            </param>
+        </member>
+        <member name="P:HintDotSdk.Core.ProcessAge.Ms">
+            <summary>The process's age in milliseconds. <c>null</c> when the system did not tell it.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ProcessAge.FromLinux(System.String,System.String,System.Int64)">
+            <summary>
+            The process's age in milliseconds from what Linux tells: <paramref name="stat"/> is
+            <c>/proc/self/stat</c>, <paramref name="uptime"/> is <c>/proc/uptime</c>,
+            <paramref name="ticksPerSecond"/> the kernel's clock ticks. <c>null</c> when either is not as expected. Pure.
             </summary>
         </member>
         <member name="T:HintDotSdk.Core.QueueWriter">
@@ -1598,6 +1755,12 @@
         </member>
         <member name="F:HintDotSdk.Core.SessionSnapshot.Quality">
             <summary>The game's quality level as last handed in (<see cref="M:HintDotSdk.Core.HintDotClient.SetQuality(System.String)"/>). <c>null</c> when none was.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.Memory">
+            <summary>The memory the game took, so a recovered session sends it. <c>null</c> when none was read.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.Start">
+            <summary>How the game started. <c>null</c> for a session that did not begin with its process.</summary>
         </member>
         <member name="T:HintDotSdk.Core.SdkState">
             <summary>What the SDK keeps between launches in <c>state.json</c>.</summary>

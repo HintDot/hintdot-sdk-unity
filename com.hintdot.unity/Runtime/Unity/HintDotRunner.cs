@@ -16,6 +16,7 @@ namespace HintDotSdk
         private HintDotClient client;
         private Action quitting;
         private ILog log;
+        private MemoryCounters memory;
         private volatile bool online = true;
         private volatile bool unmetered = true;
 
@@ -46,10 +47,20 @@ namespace HintDotSdk
         }
 
         /* onQuit runs on OnApplicationQuit, which the Editor raises when Play mode stops too. */
-        internal void Attach(HintDotClient attached, Action onQuit)
+        internal void Attach(HintDotClient attached, Action onQuit, bool readMemory = false)
         {
             client = attached;
             quitting = onQuit;
+            if (readMemory && memory == null)
+            {
+                memory = new MemoryCounters();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            memory?.Dispose();
+            memory = null;
         }
 
         private void Update()
@@ -71,6 +82,7 @@ namespace HintDotSdk
             {
                 ReadQuality(c);
                 c.Frame();
+                memory?.Read(c);
                 c.Tick();
             });
         }

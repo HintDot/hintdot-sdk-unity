@@ -45,6 +45,7 @@ HintDot.Track("item_bought", new Dictionary<string, object> { ["item"] = "sword"
 HintDot.SetConsent(true);   // full mode: nothing collected before this, the session starts here
 HintDot.SetOptOut(true);    // "do not count me" in the settings: nothing is sent at all
 HintDot.SetLoading(true);   // before a scene load, false after it: left out of the frame rate
+HintDot.GameReady();        // the main menu is up: how long the player waited for it
 HintDot.SetFeedbackSaveProvider(() => HintDotSave.FromFile(savePath)); // once: how the SDK gets the player's save
 HintDot.CaptureFeedbackScreenshot(preview => { /* show it in the form */ }); // when the player opens the form
 HintDot.CaptureFeedbackSave(size => { /* "Attach save (2.3 MB)" */ });     // at the same moment
@@ -81,6 +82,10 @@ How many screenshots and saves one player may store a day is set in the app's se
 
 Each session's frame rate and quality level go with its end, outside the Editor. `CollectFps` in the
 settings turns it off.
+
+So do the memory the game takes (`CollectMemory`) and how long it took to start (`CollectStartup`): from the start of the
+process to the first frame, on Windows, macOS and Linux, and to `HintDot.GameReady()`, which the game calls when the player
+can play. Without that call HintDot cannot tell who left while the game was loading.
 
 These calls, `CaptureFeedbackScreenshot`, `CaptureFeedbackSave`, `SetFeedbackScreenshot` and the markup aside, may come from any thread and never throw. Problems go to the console with a `[HintDot]`
 prefix.

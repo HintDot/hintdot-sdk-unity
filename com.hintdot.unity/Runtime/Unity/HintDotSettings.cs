@@ -68,6 +68,21 @@ namespace HintDotSdk
         public bool CollectFps = true;
 
         /// <summary>
+        /// Whether the memory the game takes is sent with each session's end: the highest of a reading a second and
+        /// the median. On by default. Never read in the Editor.
+        /// </summary>
+        [Tooltip("Send the memory the game takes with each session's end. Never read in the Editor.")]
+        public bool CollectMemory = true;
+
+        /// <summary>
+        /// Whether the end of the first session of a launch carries how long the game took to start: to its first
+        /// frame, and to <see cref="HintDot.GameReady"/> when the game calls it. On by default. Never timed in the
+        /// Editor.
+        /// </summary>
+        [Tooltip("Send how long the game took to start. Never timed in the Editor.")]
+        public bool CollectStartup = true;
+
+        /// <summary>
         /// The long side of a feedback screenshot (<see cref="HintDot.CaptureFeedbackScreenshot"/>): a larger screen is
         /// scaled down to it, a smaller one is kept as it is. <see cref="HintDotScreenshotSize.Medium"/> (1280 pixels)
         /// by default. A picture larger than the service accepts is not sent, with a console warning, and the message

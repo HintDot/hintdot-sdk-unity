@@ -36,6 +36,9 @@ namespace HintDotSdk
         private static ErrorHook errorHook;
         private static bool silent;
 
+        /* The marks of the game's start, from the engine's first moment: Init and GameReady may come in any order. */
+        private static StartReadings startReadings = new StartReadings(() => null);
+
         /* The game's save provider, kept from before Init and handed to the client it starts. */
         private static Func<HintDotSave> saveProvider;
 
@@ -147,6 +150,7 @@ namespace HintDotSdk
                                      + " build sends nothing. Fill it in the HintDotSettings or leave analytics off here.");
                     silent = true;
                     Pending.Clear();
+                    startReadings.HandTo(null);
                     return;
                 }
 
@@ -167,8 +171,10 @@ namespace HintDotSdk
                         Debug = debug,
                         ReportLevel = settings.ReportLevel,
                         VerboseLog = settings.VerboseLog,
-                        /* Play Mode's frame rate says nothing about players' machines. */
+                        /* Play Mode's frame rate, memory and start say nothing about players' machines. */
                         CollectFps = settings.CollectFps && !Application.isEditor,
+                        CollectMemory = settings.CollectMemory && !Application.isEditor,
+                        CollectStartup = settings.CollectStartup && !Application.isEditor,
                         SaveFilesOnWifiOnly = settings.SaveFilesOnWifiOnly,
                         /* Leaving Play mode quits too, and must not stall the Editor: the send starts, nothing waits. */
                         QuitSendWait = Application.isEditor ? TimeSpan.Zero : HintDotConfig.DefaultQuitSendWait,
@@ -189,9 +195,11 @@ namespace HintDotSdk
                         WatchHangs = !Application.isEditor && !Browser,
                     });
                 started.Start();
+                /* Before the replayed calls: a "yes" among them must not let in what came before it. */
+                startReadings.HandTo(started);
                 started.SetFeedbackSaveProvider(saveProvider);
                 Pending.ReplayInto(started, log);
-                created.Attach(started, OnQuitting);
+                created.Attach(started, OnQuitting, settings.CollectMemory && !Application.isEditor);
                 errorHook = new ErrorHook(started);
                 errorHook.Attach();
                 client = started;
@@ -327,6 +335,27 @@ namespace HintDotSdk
             }
 
             current?.SetLoading(loading);
+        }
+
+        /// <summary>
+        /// Tells the SDK that the player can play now, usually when the main menu is up. The time from the start of
+        /// the game's process to this call goes on the session's end, and HintDot shows it beside the time to the
+        /// first frame, with the share of players who left or crashed before it. Optional: a game that never calls it
+        /// has the time to the first frame only.
+        /// </summary>
+        /// <remarks>
+        /// Only the first call of a launch counts, so it may be called each time the menu opens. Called before
+        /// <see cref="Init"/> it keeps its own time. Nothing is sent of a launch that began without the player's consent
+        /// in full mode, also when they give it before this call. Any thread, never throws.
+        /// </remarks>
+        public static void GameReady()
+        {
+            startReadings.GameReady();
+        }
+
+        internal static void OnFirstFrame()
+        {
+            startReadings.FirstFrame();
         }
 
         /// <summary>A bug report, for <see cref="SendFeedback"/>.</summary>
@@ -600,6 +629,8 @@ namespace HintDotSdk
                 screenshotQuality = HintDotSettings.DefaultScreenshotQuality;
                 silent = false;
                 Pending.Clear();
+                var age = new ProcessAge(ProcessStart.AgeMs());
+                startReadings = new StartReadings(() => age.Ms);
             }
         }
     }
