@@ -58,7 +58,8 @@ HintDot.SendFeedback(text, HintDot.FeedbackBug, props, attachDetails, attachScre
 
 `SendFeedback` takes what the player wrote, `FeedbackBug`, `FeedbackIdea` or `FeedbackOther`, and whether the player ticked "Attach
 technical details" in the game's form (off until ticked): then the last lines of the Unity log go with the message.
-Without consent the message is still sent, alone, with no id or session. The Basic sample has such a form.
+Without consent the message is still sent, alone, with no id or session. A ready window is the
+[Feedback Form sample](#a-ready-feedback-window).
 
 `CaptureFeedbackScreenshot` takes the frame when the player presses the game's "report a bug" button, before the form is
 drawn, scaled to 1280 pixels on the long side and kept in memory as a JPEG of quality 75 (`ScreenshotSize`, Small
@@ -71,8 +72,8 @@ its message, waits on disk while offline, and never touches the disk without con
 The player can mark up the picture before sending: circle the bug, or hide a name or a chat under a black box.
 `HintDotScreenshotMarkup.Create(preview)` makes an editable copy with pen strokes, boxes and Undo, and
 `HintDot.SetFeedbackScreenshot(markup.Texture)` replaces the kept picture with it, the marks burned in and the original
-dropped. Let the player draw on the picture shown over the whole screen, not on a thumbnail. The Basic sample has such
-an editor: Mark up, or a press on the picture.
+dropped. Let the player draw on the picture shown over the whole screen, not on a thumbnail. The Feedback Form sample
+has such an editor: Mark up, or a press on the picture.
 
 The player's save lets you load the game where the player was and replay the bug. `SetFeedbackSaveProvider` registers
 how the SDK gets it: `HintDotSave.FromBytes` for a state the game serialises on demand, `HintDotSave.FromFile` for its
@@ -82,7 +83,27 @@ written later does not replace it, then copies and compresses the save off the m
 the player does not see what a save holds. The service takes up to 50 MB after compression. The save waits for Wi-Fi
 or a cable by default (`SaveFilesOnWifiOnly`), and stays in memory only without consent. A downloaded save came through
 the game's public key: load it as the player's word, never with a deserializer that can run code (`BinaryFormatter`).
+A game that needs seconds or minutes to make a save gives its last checkpoint (`FromFile`), or makes a new one without
+freezing with `SetFeedbackSaveProviderAsync`. The message never waits: the save follows it once it is there, while the
+game runs. The token is cancelled when nobody needs the save any more.
+
+```csharp
+HintDot.SetFeedbackSaveProviderAsync(async token =>
+{
+    byte[] world = await SaveWorldAsync(token); // your own saving, off the frame
+    return HintDotSave.FromBytes("world.sav", world);
+});
+```
+
+When the player closes your form without sending, call `HintDot.DiscardFeedback()`: the picture and the save go at once,
+from disk too. The Feedback Form sample does it.
+
 How many screenshots and saves one player may store a day is set in the app's settings on HintDot.
+
+Without a connection the pictures and saves wait on the player's disk, up to `MaxFeedbackFilesMb` in the settings (200 MB
+by default). Past it the oldest file goes with a console warning, and its message is still sent. Without consent they
+wait in memory, at most 25 MB, and are lost when the game quits. How large one file may be is the service's to say: it
+refuses a larger one, and the console says why.
 
 Each session's frame rate and quality level go with its end, outside the Editor. `CollectFps` in the
 settings turns it off.
@@ -98,6 +119,34 @@ prefix.
 paste the debug key into `DebugApiKey` of `HintDotSampleSettings` beside it and press Play. Its menu
 has a button per call and starts the SDK from that asset, with the verbose log on. When the game's own
 `Resources/HintDotSettings` has already started the SDK, the menu uses it as it is.
+
+## A ready feedback window
+
+**Window → Package Manager → HintDot → Samples → Feedback Form** imports a window for your game, a Canvas prefab. It is
+copied into your `Assets`, so change anything in it. It needs TextMeshPro: the `com.unity.textmeshpro` package, or
+Unity 6, where it comes with `com.unity.ugui`. Without it the sample's scripts are left out of the build.
+
+1. Put `HintDotFeedbackForm.prefab` into your scene.
+2. Call `form.Open()` from your "report a bug" button, or wire it to the button's `OnClick` in the Inspector.
+   `form.Open(props)` adds your own properties, such as the level.
+3. Stop your game's controls on the form's `Opened` and give them back on `Closed`, or typing moves the character.
+   The window works while the game is paused with `Time.timeScale` at 0.
+
+It takes the screenshot and the save before it shows. The save's row is there when you set a
+`SetFeedbackSaveProvider` or `SetFeedbackSaveProviderAsync`. While `HintDot.OptedOut` is true nothing is sent, so hide your button: the window would say that the
+message could not be sent.
+
+- **Colours:** open the prefab and change `Themes/HintDotFeedbackDark`: a colour per role, the font and the sprites. The
+  prefab repaints at once. Choose `HintDotFeedbackLight` or a copy of your own on the form's **Theme Applier**, or set
+  `form.Theme`.
+- **Texts:** all in `HintDotFeedbackTexts`. For another language make a copy and set `form.Texts` before it opens.
+- **Fonts:** players write in any language. Give your TextMeshPro font fallback fonts for them: a letter it lacks shows
+  as a square in the field. The message is sent as written.
+- **Input:** the old Input Manager and the Input System package, a mouse, touch and a gamepad. Drawing on the
+  screenshot needs a mouse or a finger.
+
+`Demo/FeedbackFormDemo.unity` shows it. It opens without a key. To send, paste the debug key into
+`HintDotFeedbackDemoSettings` beside it. The demo gives the consent in code: your game asks the player.
 
 ## Debugging
 

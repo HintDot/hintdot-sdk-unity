@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using HintDotSdk.Core;
 using UnityEngine;
 
@@ -41,6 +43,7 @@ namespace HintDotSdk
 
         /* The game's save provider, kept from before Init and handed to the client it starts. */
         private static Func<HintDotSave> saveProvider;
+        private static Func<CancellationToken, Task<HintDotSave>> asyncSaveProvider;
 
         /// <summary>True once <see cref="Init"/> has started the SDK in this run.</summary>
         public static bool IsInitialized
@@ -176,12 +179,13 @@ namespace HintDotSdk
                         CollectMemory = settings.CollectMemory && !Application.isEditor,
                         CollectStartup = settings.CollectStartup && !Application.isEditor,
                         SaveFilesOnWifiOnly = settings.SaveFilesOnWifiOnly,
+                        MaxFeedbackFilesMb = settings.MaxFeedbackFilesMb,
                         /* Leaving Play mode quits too, and must not stall the Editor: the send starts, nothing waits. */
                         QuitSendWait = Application.isEditor ? TimeSpan.Zero : HintDotConfig.DefaultQuitSendWait,
                     },
                     new HintDotHost
                     {
-                        Transport = new UnityTransport(),
+                        Transport = new UnityTransport(log),
                         /* UnityWebRequest answers in the player loop, which a waiting quit blocks. A browser has no threads. */
                         QuitTransport = Browser ? null : new HttpClientTransport(HintDotConfig.DefaultQuitSendWait),
                         IsOnline = () => created.Online,
@@ -199,7 +203,15 @@ namespace HintDotSdk
                 started.Start();
                 /* Before the replayed calls: a "yes" among them must not let in what came before it. */
                 startReadings.HandTo(started);
-                started.SetFeedbackSaveProvider(saveProvider);
+                if (asyncSaveProvider != null)
+                {
+                    started.SetFeedbackSaveProviderAsync(asyncSaveProvider);
+                }
+                else
+                {
+                    started.SetFeedbackSaveProvider(saveProvider);
+                }
+
                 Pending.ReplayInto(started, log);
                 created.Attach(started, OnQuitting, settings.CollectMemory && !Application.isEditor);
                 errorHook = new ErrorHook(started);
@@ -425,10 +437,56 @@ namespace HintDotSdk
             lock (Gate)
             {
                 saveProvider = provider;
+                asyncSaveProvider = null;
                 current = client;
             }
 
             current?.SetFeedbackSaveProvider(provider);
+        }
+
+        /// <summary>
+        /// As <see cref="SetFeedbackSaveProvider"/>, for a game that needs time to make its save, seconds or minutes: the
+        /// provider starts it and returns at once, so the game never freezes, and its task ends with the save, or with
+        /// <c>null</c> when there is none. The form opens and the message goes without waiting. When the player sends
+        /// first, the save follows its message as soon as it is there. A game that quits before that loses the save, not
+        /// the message. Replaces the other kind of provider, <c>null</c> removes it. May be called before <see cref="Init"/>.
+        /// </summary>
+        /// <param name="provider">called on the main thread by <see cref="CaptureFeedbackSave"/>. Its token is cancelled
+        /// when nobody needs the save any more: the player closed the form (<see cref="DiscardFeedback"/>) or sent
+        /// without it. The game may then stop and end the task as cancelled. The task may end on any thread</param>
+        public static void SetFeedbackSaveProviderAsync(Func<CancellationToken, Task<HintDotSave>> provider)
+        {
+            HintDotClient current;
+            lock (Gate)
+            {
+                asyncSaveProvider = provider;
+                saveProvider = null;
+                current = client;
+            }
+
+            current?.SetFeedbackSaveProviderAsync(provider);
+        }
+
+        /// <summary>
+        /// The player closed the form without sending: drops the picture and the save the captures took, from memory and
+        /// from disk, at once. A capture still running keeps nothing, and a save the game is still making is told to
+        /// stop. A message already sent keeps its files. Does nothing before <see cref="Init"/>. Thread-safe.
+        /// </summary>
+        public static void DiscardFeedback()
+        {
+            HintDotClient current;
+            lock (Gate)
+            {
+                current = client;
+            }
+
+            if (current == null)
+            {
+                return;
+            }
+
+            Screenshots.Replace(Keeper(current), null);
+            current.DiscardFeedback();
         }
 
         /// <summary>
@@ -440,14 +498,14 @@ namespace HintDotSdk
         /// <remarks>
         /// A save may hold the player's name or what they typed, so the game's form offers an "Attach save" check, off
         /// until the player ticks it, with the size <paramref name="captured"/> gives. The service takes up to 50 MB
-        /// after compression: a larger save is not sent, with a console warning, and the message still goes. The save
+        /// after compression: it refuses a larger one, with a console warning, and the message still goes. The save
         /// is uploaded after its message, over Wi-Fi only by default (<see cref="HintDotSettings.SaveFilesOnWifiOnly"/>).
         /// Without consent it is kept in memory only. A save the developer downloads came through the game's public
         /// key: load it as the player's word, never with a deserializer that can run code (<c>BinaryFormatter</c>).
         /// Ignored, with a warning, before <see cref="Init"/>.
         /// </remarks>
         /// <param name="captured">called on the main thread with the save's size in bytes after compression, or -1 when
-        /// there is none (no provider, it failed, or the save is too large). May be <c>null</c></param>
+        /// there is none (no provider, or it failed). May be <c>null</c></param>
         public static void CaptureFeedbackSave(Action<long> captured = null)
         {
             HintDotClient current;

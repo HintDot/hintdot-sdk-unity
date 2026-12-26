@@ -883,8 +883,7 @@
             the next <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/> with <c>attachScreenshot</c>. A new picture replaces the kept one, and
             <c>null</c> drops it (a capture that failed). Kept in memory only until that call. Thread-safe.
             </summary>
-            <param name="jpeg">a JPEG of at most <see cref="F:HintDotSdk.Core.ScreenshotRules.MaxBytes"/> bytes and
-            <see cref="F:HintDotSdk.Core.ScreenshotRules.MaxSide"/> pixels on a side, or <c>null</c>. Not copied: do not change it after</param>
+            <param name="jpeg">a JPEG, or <c>null</c>. Not copied: do not change it after</param>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.SetFeedbackSaveProvider(System.Func{HintDotSdk.Core.HintDotSave})">
             <summary>
@@ -892,6 +891,25 @@
             attach to a feedback message (<see cref="M:HintDotSdk.Core.HintDotSave.FromBytes(System.String,System.Byte[],System.Nullable{System.DateTime})"/> or <see cref="M:HintDotSdk.Core.HintDotSave.FromFile(System.String,System.String,System.Nullable{System.DateTime})"/>), or
             <c>null</c> when there is none now. A game that can serialise its state at any moment returns a fresh
             snapshot, one that cannot returns its last checkpoint. <c>null</c> removes the provider. Thread-safe.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.SetFeedbackSaveProviderAsync(System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task{HintDotSdk.Core.HintDotSave}})">
+            <summary>
+            As <see cref="M:HintDotSdk.Core.HintDotClient.SetFeedbackSaveProvider(System.Func{HintDotSdk.Core.HintDotSave})"/>, for a game that needs time to make its save: the provider starts
+            it and returns at once, and its task ends with the save, or with <c>null</c> when there is none. The message
+            never waits for it. When the player sends first, the save follows its message as soon as it is there. A game
+            that quits before that loses the save, not the message. Replaces the other kind of provider, and <c>null</c>
+            removes it. Thread-safe.
+            </summary>
+            <param name="provider">called on the thread of <see cref="M:HintDotSdk.Core.HintDotClient.CaptureFeedbackSave(System.Action{System.Int64})"/>. Its token is cancelled when
+            nobody needs the save any more (<see cref="M:HintDotSdk.Core.HintDotClient.DiscardFeedback"/>, a message sent without it, a new capture, a
+            "no"): the game may then stop and end the task as cancelled. Its task may end on any thread</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.DiscardFeedback">
+            <summary>
+            Drops the picture and the save kept for the next <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>, from disk too: the player closed
+            the form without sending. A save the game is still making is told to stop. A message already sent keeps its
+            files. Thread-safe.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.CaptureFeedbackSave(System.Action{System.Int64})">
@@ -904,8 +922,8 @@
             </summary>
             <remarks>
             Never throws. No provider, a provider that throws or returns a save with neither bytes nor a file, a file
-            that cannot be read, or a save over 50 MB after compression ends with -1 and a warning. A provider that
-            returns <c>null</c> ends with -1 and no warning.
+            that cannot be read or compressed ends with -1 and a warning. A provider that returns <c>null</c> ends with -1
+            and no warning. A save larger than the server takes is refused at its upload, with a warning.
             </remarks>
             <param name="done">called once with the save's size in bytes after compression, or -1 when there is none.
             Called on the worker thread, or on this one when the capture ends at once; may be <c>null</c></param>
@@ -1141,8 +1159,16 @@
         <member name="F:HintDotSdk.Core.HintDotConfig.SaveFilesOnWifiOnly">
             <summary>
             Whether a feedback message's save file waits for an unmetered connection (Wi-Fi, Ethernet) before it is
-            uploaded, so a player's mobile data is not spent on up to 50 MB. On by default. The message and its
+            uploaded, so a player's mobile data is not spent on a large file. On by default. The message and its
             screenshot never wait. See <see cref="F:HintDotSdk.Core.HintDotHost.IsUnmetered"/>.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.MaxFeedbackFilesMb">
+            <summary>
+            The most space, in megabytes, that the pictures and saves of feedback messages take on the player's disk while
+            they wait to be sent. Default 200. Past it the oldest file is dropped with a warning, and its message still
+            goes. The files of the newest message are kept whatever their size. Without consent files wait in memory
+            instead, at most 25 MB of them. How large one file may be is the server's to say.
             </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotConfig.QuitSendWait">
@@ -1472,7 +1498,7 @@
         <member name="F:HintDotSdk.Core.HttpResult.Body">
             <summary>
             The answer's body as text, or <c>null</c> when there was none or the transport did not
-            read it. Only the events the server refused are read from it.
+            read it. The events the server refused are read from it, and why it refused a feedback file.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HttpResult.#ctor(System.Int32,System.Nullable{System.TimeSpan},System.String)">
@@ -1794,20 +1820,13 @@
         </member>
         <member name="T:HintDotSdk.Core.ScreenshotRules">
             <summary>
-            The server's rules for a message's screenshot, checked on the device so a picture the server would refuse is
-            never uploaded and the developer sees why in the log. Pure and thread-safe.
+            What a message's screenshot must be: a JPEG. How large it may be is the server's to say, so its limit can change
+            without a new version of the game. Pure and thread-safe.
             </summary>
-        </member>
-        <member name="F:HintDotSdk.Core.ScreenshotRules.MaxBytes">
-            <summary>The largest picture the server takes, in bytes.</summary>
-        </member>
-        <member name="F:HintDotSdk.Core.ScreenshotRules.MaxSide">
-            <summary>The longest side the server takes, in pixels.</summary>
         </member>
         <member name="M:HintDotSdk.Core.ScreenshotRules.Problem(System.Byte[])">
             <summary>
-            Why the server would refuse <paramref name="jpeg"/>, or <c>null</c> when it would take it: not a JPEG, over
-            <see cref="F:HintDotSdk.Core.ScreenshotRules.MaxBytes"/>, or a side over <see cref="F:HintDotSdk.Core.ScreenshotRules.MaxSide"/>. Reads only the header.
+            Why <paramref name="jpeg"/> is not uploaded, or <c>null</c> when it is a JPEG. Reads only the header.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.ScreenshotRules.TrySize(System.Byte[],System.Int32@,System.Int32@)">

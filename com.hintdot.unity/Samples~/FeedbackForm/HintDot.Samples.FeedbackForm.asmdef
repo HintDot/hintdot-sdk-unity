@@ -1,0 +1,37 @@
+{
+  "name": "HintDot.Samples.FeedbackForm",
+  "rootNamespace": "HintDotSdk.Samples",
+  "references": [
+    "HintDot.Unity",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "HINTDOT_TMP"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.textmeshpro",
+      "expression": "3.0.0",
+      "define": "HINTDOT_TMP"
+    },
+    {
+      "name": "com.unity.ugui",
+      "expression": "2.0.0",
+      "define": "HINTDOT_TMP"
+    },
+    {
+      "name": "com.unity.inputsystem",
+      "expression": "1.1.0",
+      "define": "HINTDOT_INPUT_SYSTEM"
+    }
+  ],
+  "noEngineReferences": false
+}

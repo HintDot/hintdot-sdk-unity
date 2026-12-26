@@ -104,10 +104,20 @@ namespace HintDotSdk
 
         /// <summary>
         /// Whether a feedback message's save file (<see cref="HintDot.CaptureFeedbackSave"/>) waits for Wi-Fi or a
-        /// cable before it is uploaded, so a player's mobile data is not spent on up to 50 MB. On by default. The message
+        /// cable before it is uploaded, so a player's mobile data is not spent on a large file. On by default. The message
         /// and its screenshot never wait.
         /// </summary>
         [Tooltip("Upload a feedback save file only over Wi-Fi or a cable. The message and its screenshot never wait.")]
         public bool SaveFilesOnWifiOnly = true;
+
+        /// <summary>
+        /// The most space, in megabytes, that the screenshots and saves of feedback messages take on the player's disk
+        /// while they wait to be sent, without a connection for example. 200 by default. Past it the oldest file is
+        /// dropped with a console warning, and its message still goes. The files of the newest message are kept whatever
+        /// their size. Without consent files wait in memory instead, at most 25 MB of them.
+        /// </summary>
+        [Tooltip("The most space, in MB, that feedback screenshots and saves take on the player's disk while they wait to be sent. Past it the oldest file goes, its message is still sent.")]
+        [Min(1)]
+        public int MaxFeedbackFilesMb = 200;
     }
 }

@@ -22,6 +22,15 @@ namespace HintDotSdk
         /// </summary>
         public const int FileTimeoutSeconds = 300;
 
+        private readonly ILog log;
+        private bool refusalWarned;
+
+        /// <param name="log">told, once, why Unity refused to start a request. May be <c>null</c></param>
+        public UnityTransport(ILog log = null)
+        {
+            this.log = log ?? NullLog.Instance;
+        }
+
         /// <inheritdoc />
         public void Post(string url, string json, Action<HttpResult> done)
         {
@@ -39,15 +48,16 @@ namespace HintDotSdk
             Send(url, body, path, contentType, apiKey, headers, done);
         }
 
-        private static void Send(string url, byte[] body, string contentType, string apiKey, Action<HttpResult> done)
+        private void Send(string url, byte[] body, string contentType, string apiKey, Action<HttpResult> done)
         {
             Send(url, body, null, contentType, apiKey, null, done);
         }
 
-        private static void Send(string url, byte[] body, string path, string contentType, string apiKey,
+        private void Send(string url, byte[] body, string path, string contentType, string apiKey,
             IDictionary<string, string> headers, Action<HttpResult> done)
         {
-            UnityWebRequest request;
+            UnityWebRequest request = null;
+            UnityWebRequestAsyncOperation sending;
             try
             {
                 UploadHandler upload = body != null ? new UploadHandlerRaw(body) : (UploadHandler)new UploadHandlerFile(path);
@@ -70,19 +80,40 @@ namespace HintDotSdk
                         request.SetRequestHeader(header.Key, header.Value);
                     }
                 }
+
+                /* It throws rather than answers when the project does not allow HTTP. Unanswered, no batch would go again. */
+                sending = request.SendWebRequest();
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                request?.Dispose();
+                WarnRefused(url, e);
                 done(new HttpResult(0));
                 return;
             }
 
-            request.SendWebRequest().completed += _ =>
+            sending.completed += _ =>
             {
                 HttpResult result = ResultOf(request);
                 request.Dispose();
                 done(result);
             };
+        }
+
+        /* Once: the same request is tried again after every backoff. */
+        private void WarnRefused(string url, Exception e)
+        {
+            if (refusalWarned)
+            {
+                return;
+            }
+
+            refusalWarned = true;
+            bool plain = url != null && url.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+            log.Warn("Unity did not start a request: " + e.Message + "." + (plain
+                ? " The endpoint is http://. Use https://, or for a server on your own network set Project Settings > "
+                  + "Player > Allow downloads over HTTP."
+                : string.Empty) + " What is queued is tried again later.");
         }
 
         private static HttpResult ResultOf(UnityWebRequest request)

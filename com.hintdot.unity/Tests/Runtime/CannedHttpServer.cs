@@ -61,9 +61,9 @@ namespace HintDotSdk.Tests
             {
                 /* Stopped before a request came. */
             }
-            catch (ObjectDisposedException)
+            catch (InvalidOperationException)
             {
-                /* Stopped before a request came. */
+                /* Stopped before a request came, or before this thread began to wait for one. */
             }
         }
 
