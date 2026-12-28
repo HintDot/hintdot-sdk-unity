@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Feedback Form sample:** Escape or a gamepad's B closes the window from its text field too: the first press ends the
+  typing and keeps the text, the next one closes. To get it, import the sample again.
+- **Feedback Form sample:** the titles and the main buttons are no longer bold. With a font that has no bold typeface,
+  TextMesh Pro logged a warning for each of them and cut a long text without "...".
+
 ## 0.1.0-rc.9
 
 - **Why Android closed the game:** on Android 11 and later the next launch reads the system's own reason. A session the
