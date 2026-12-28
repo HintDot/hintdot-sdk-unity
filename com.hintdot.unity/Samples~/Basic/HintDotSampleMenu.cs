@@ -14,6 +14,7 @@ namespace HintDotSdk.Samples
     public sealed class HintDotSampleMenu : MonoBehaviour
     {
         private const float ReferenceHeight = 720f;
+        private const float MenuWidth = 360f;
 
         /*
          * Started from here, not from Resources: a game that imports the sample may have its own
@@ -29,12 +30,8 @@ namespace HintDotSdk.Samples
         private float statusReadAt = float.MinValue;
         private HintDotStatus status;
 
-        /* The feedback form: open or not, and what the player has entered so far. */
-        private static readonly string[] FeedbackCategories = { "Bug", "Other" };
-        private bool feedbackOpen;
-        private string feedbackText = string.Empty;
-        private int feedbackCategory;
-        private bool feedbackDetails;
+        /* What the feedback button sends, and shows on itself. A form for a game is the Feedback Form sample. */
+        private const string FeedbackText = "Test message from the sample";
 
         private void Awake()
         {
@@ -71,7 +68,11 @@ namespace HintDotSdk.Samples
              */
             float scale = Mathf.Max(1f, Screen.height / ReferenceHeight);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            GUILayout.BeginArea(new Rect(16, 16, 360, ReferenceHeight - 32));
+            /* In the middle of the screen: the flexible spaces above and below centre it vertically. */
+            float screenWidth = Screen.width / scale;
+            float screenHeight = Screen.height / scale;
+            GUILayout.BeginArea(new Rect((screenWidth - MenuWidth) / 2f, 16, MenuWidth, screenHeight - 32));
+            GUILayout.FlexibleSpace();
             GUILayout.Label("Initialized: " + HintDot.IsInitialized + "   Consent: " + HintDot.Consent);
             if (!HintDot.IsInitialized)
             {
@@ -80,12 +81,6 @@ namespace HintDotSdk.Samples
 
             GUILayout.Label("Queued: " + status.Queued);
             GUILayout.Label(Sending(status.Sending));
-            if (feedbackOpen)
-            {
-                FeedbackForm();
-                GUILayout.EndArea();
-                return;
-            }
 
             if (GUILayout.Button("Consent: yes"))
             {
@@ -142,9 +137,9 @@ namespace HintDotSdk.Samples
                 UnityEngine.Diagnostics.Utils.ForceCrash(UnityEngine.Diagnostics.ForcedCrashCategory.AccessViolation);
             }
 
-            if (GUILayout.Button("Send feedback"))
+            if (GUILayout.Button("Send feedback: " + FeedbackText))
             {
-                feedbackOpen = true;
+                HintDot.SendFeedback(FeedbackText, HintDot.FeedbackOther);
             }
 
             if (GUILayout.Button("Flush"))
@@ -158,45 +153,8 @@ namespace HintDotSdk.Samples
                 Application.Quit();
             }
 
+            GUILayout.FlexibleSpace();
             GUILayout.EndArea();
-        }
-
-        /*
-         * How a game wires its own form: the text with a counter, the category, and the details check, off until the
-         * player ticks it, with the list of what it attaches under it.
-         */
-        private void FeedbackForm()
-        {
-            GUILayout.Label("What happened?");
-            feedbackText = GUILayout.TextArea(feedbackText, FeedbackRules.MaxTextLength, GUILayout.Height(120));
-            GUILayout.Label(feedbackText.Length + " / " + FeedbackRules.MaxTextLength);
-            feedbackCategory = GUILayout.Toolbar(feedbackCategory, FeedbackCategories);
-            feedbackDetails = GUILayout.Toggle(feedbackDetails, "Attach technical details");
-            GUILayout.Label("Game version, platform and the last lines of the game log");
-            GUILayout.BeginHorizontal();
-            GUI.enabled = feedbackText.Trim().Length > 0;
-            if (GUILayout.Button("Send"))
-            {
-                HintDot.SendFeedback(feedbackText, feedbackCategory == 0 ? HintDot.FeedbackBug : HintDot.FeedbackOther,
-                    new Dictionary<string, object> { ["level"] = level }, feedbackDetails);
-                CloseFeedback();
-            }
-
-            GUI.enabled = true;
-            if (GUILayout.Button("Cancel"))
-            {
-                CloseFeedback();
-            }
-
-            GUILayout.EndHorizontal();
-        }
-
-        private void CloseFeedback()
-        {
-            feedbackOpen = false;
-            feedbackText = string.Empty;
-            feedbackCategory = 0;
-            feedbackDetails = false;
         }
 
         private static string Sending(SendState sending)

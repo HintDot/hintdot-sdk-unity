@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    A compile check of the Unity layer (com.hintdot.unity/Runtime/Unity) and the sample outside the Editor,
+    A compile check of the Unity layer (com.hintdot.unity/Runtime/Unity) and the Basic sample outside the Editor,
     against the engine assemblies of the installed Unity, with the language rules Unity applies. It
-    builds nothing that ships: Unity compiles the package itself. Shared settings: ../Directory.Build.props.
+    builds nothing that ships: Unity compiles the package itself. The Feedback Form sample is not in it: it
+    needs UnityEngine.UI and TextMeshPro, which are packages, not engine DLLs. Import it in the Editor to check it. Shared settings: ../Directory.Build.props.
   -->
   <PropertyGroup>
     <AssemblyName>HintDot.Unity</AssemblyName>
@@ -13,7 +14,7 @@
 
   <ItemGroup>
     <Compile Include="$(PackageDir)/Runtime/Unity/**/*.cs" />
-    <Compile Include="$(PackageDir)/Samples~/**/*.cs" />
+    <Compile Include="$(PackageDir)/Samples~/Basic/**/*.cs" />
   </ItemGroup>
 
 </Project>

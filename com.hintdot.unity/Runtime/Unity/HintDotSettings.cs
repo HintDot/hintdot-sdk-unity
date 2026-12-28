@@ -66,5 +66,58 @@ namespace HintDotSdk
         /// </summary>
         [Tooltip("Send each session's frame rate with its end. Never counted in the Editor.")]
         public bool CollectFps = true;
+
+        /// <summary>
+        /// Whether the memory the game takes is sent with each session's end: the highest of a reading a second and
+        /// the median. On by default. Never read in the Editor.
+        /// </summary>
+        [Tooltip("Send the memory the game takes with each session's end. Never read in the Editor.")]
+        public bool CollectMemory = true;
+
+        /// <summary>
+        /// Whether the end of the first session of a launch carries how long the game took to start: to its first
+        /// frame, and to <see cref="HintDot.GameReady"/> when the game calls it. On by default. Never timed in the
+        /// Editor.
+        /// </summary>
+        [Tooltip("Send how long the game took to start. Never timed in the Editor.")]
+        public bool CollectStartup = true;
+
+        /// <summary>
+        /// The long side of a feedback screenshot (<see cref="HintDot.CaptureFeedbackScreenshot"/>): a larger screen is
+        /// scaled down to it, a smaller one is kept as it is. <see cref="HintDotScreenshotSize.Medium"/> (1280 pixels)
+        /// by default. A picture larger than the service accepts is not sent, with a console warning, and the message
+        /// still goes.
+        /// </summary>
+        [Tooltip("The long side of a feedback screenshot. A larger screen is scaled down to it.")]
+        public HintDotScreenshotSize ScreenshotSize = HintDotScreenshotSize.Medium;
+
+        /// <summary>
+        /// The JPEG quality of a feedback screenshot, 1 (smallest file) to 100 (best picture). 75 by default. Values
+        /// outside are clamped.
+        /// </summary>
+        [Tooltip("The JPEG quality of a feedback screenshot: 1 is the smallest file, 100 the best picture.")]
+        [Range(1, 100)]
+        public int ScreenshotQuality = DefaultScreenshotQuality;
+
+        /// <summary>The default <see cref="ScreenshotQuality"/>, as Sentry's screenshots: a few hundred KB at 1280.</summary>
+        public const int DefaultScreenshotQuality = 75;
+
+        /// <summary>
+        /// Whether a feedback message's save file (<see cref="HintDot.CaptureFeedbackSave"/>) waits for Wi-Fi or a
+        /// cable before it is uploaded, so a player's mobile data is not spent on a large file. On by default. The message
+        /// and its screenshot never wait.
+        /// </summary>
+        [Tooltip("Upload a feedback save file only over Wi-Fi or a cable. The message and its screenshot never wait.")]
+        public bool SaveFilesOnWifiOnly = true;
+
+        /// <summary>
+        /// The most space, in megabytes, that the screenshots and saves of feedback messages take on the player's disk
+        /// while they wait to be sent, without a connection for example. 200 by default. Past it the oldest file is
+        /// dropped with a console warning, and its message still goes. The files of the newest message are kept whatever
+        /// their size. Without consent files wait in memory instead, at most 25 MB of them.
+        /// </summary>
+        [Tooltip("The most space, in MB, that feedback screenshots and saves take on the player's disk while they wait to be sent. Past it the oldest file goes, its message is still sent.")]
+        [Min(1)]
+        public int MaxFeedbackFilesMb = 200;
     }
 }

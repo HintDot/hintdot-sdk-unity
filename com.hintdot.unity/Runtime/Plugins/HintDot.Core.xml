@@ -79,6 +79,32 @@
             the dispatcher's lock and on the thread the answer came on. <c>null</c> to ignore it.
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.DataEpochChanged">
+            <summary>
+            Told the app's data epoch and the refused batch's lines when the server refused a batch made for another
+            epoch (HTTP 409, <c>DATA_EPOCH_CHANGED</c>): the app's data was deleted there. The batch is out of the queue
+            by then, and <see cref="F:HintDotSdk.Core.DispatcherSettings.Dropped"/> is not told of it: the listener decides what of it to queue again.
+            Outside the dispatcher's lock and on the thread the answer came on. <c>null</c> to ignore it.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.KnownDataEpoch">
+            <summary>
+            The app's data epoch each batch is made for, read as each envelope is built, from any thread and under the
+            dispatcher's lock, so it must not lock. <c>null</c>, or a <c>null</c> answer: the batch names none.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.Stored">
+            <summary>
+            Told the lines of each batch the server stored and the indices among them it refused, outside the
+            dispatcher's lock and on the thread the answer came on, a quit's answers included. <c>null</c> to ignore it.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.DispatcherSettings.Dropped">
+            <summary>
+            Told the lines of each batch dropped unsent (refused whole but for deleted data, or an event too large), outside the dispatcher's
+            lock and on the thread the answer came on. <c>null</c> to ignore it.
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.Dispatcher">
             <summary>
             Sends the queue's batches, oldest first and one request at a time, and applies
@@ -334,6 +360,16 @@
             queued after it wait in memory until it can be emptied.
             </summary>
         </member>
+        <member name="M:HintDotSdk.Core.EventQueue.ClearKeeping(System.Predicate{System.String},System.Collections.Generic.IEnumerable{System.String})">
+            <summary>
+            Deletes every queued event as <see cref="M:HintDotSdk.Core.EventQueue.Clear"/> does, then queues again, in their order, the lines
+            <paramref name="keep"/> accepts: first those of <paramref name="older"/>, then the queue's own. A batch that
+            cannot be read loses its lines with it.
+            </summary>
+            <param name="keep">says which lines stay. Called under the queue's lock: it must not use the queue</param>
+            <param name="older">lines already taken out of the queue, older than all it holds (a refused batch), or
+            <c>null</c></param>
+        </member>
         <member name="M:HintDotSdk.Core.EventQueue.HasSealed">
             <summary>True when a sealed batch waits to be sent. Does not read the files.</summary>
         </member>
@@ -398,9 +434,37 @@
         <member name="M:HintDotSdk.Core.EventRules.Cut(System.String,System.Int32)">
             <summary><paramref name="text"/> cut to <paramref name="max"/> characters. <c>null</c> stays <c>null</c>.</summary>
         </member>
+        <member name="T:HintDotSdk.Core.ExitCause">
+            <summary>
+            Why a session the game never closed ended, as <c>session_end</c> says it: from the crash report, the
+            system's record of the run and the freeze watch, in that order of trust.
+            </summary>
+        </member>
+        <member name="P:HintDotSdk.Core.ExitCause.Cause">
+            <summary><c>crash</c>, <c>hang</c>, <c>memory</c>, <c>user</c> or <c>unknown</c>.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.ExitCause.Anr">
+            <summary>True when Android closed the game as not responding.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.ExitCause.Foreground">
+            <summary>Whether the player saw the game as it ended. <c>null</c> without a record.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ExitCause.Of(System.Boolean,HintDotSdk.Core.ProcessExit,System.Boolean)">
+            <summary>The cause of the end of a session.</summary>
+            <param name="crashed">a crash report of the session was found</param>
+            <param name="exit">the system's record of its run (<see cref="M:HintDotSdk.Core.ExitCause.Find(System.Collections.Generic.IEnumerable{HintDotSdk.Core.ProcessExit},HintDotSdk.Core.SessionSnapshot)"/>), or <c>null</c></param>
+            <param name="stalled">the main thread was frozen when the session was last saved</param>
+        </member>
+        <member name="M:HintDotSdk.Core.ExitCause.Find(System.Collections.Generic.IEnumerable{HintDotSdk.Core.ProcessExit},HintDotSdk.Core.SessionSnapshot)">
+            <summary>
+            The newest record of the run a session was played in: its process id, and a time not before the
+            session's start, since the system gives an id again. <c>null</c> when there is none or the session's
+            process id is not known (0, saved by an older SDK).
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.FeedbackRules">
             <summary>
-            The server's rules for a player's message (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/>), checked before it is
+            The server's rules for a player's message (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>), checked before it is
             sent, so a mistake shows as a warning in the developer's console.
             </summary>
             <remarks>Thread-safe: no shared state.</remarks>
@@ -414,6 +478,9 @@
         <member name="F:HintDotSdk.Core.FeedbackRules.Bug">
             <summary>A bug report.</summary>
         </member>
+        <member name="F:HintDotSdk.Core.FeedbackRules.Idea">
+            <summary>An idea for the game: a feature, a change, an improvement.</summary>
+        </member>
         <member name="F:HintDotSdk.Core.FeedbackRules.Other">
             <summary>Any other message.</summary>
         </member>
@@ -424,7 +491,7 @@
             <summary>The most messages one running game sends in any minute. More are dropped.</summary>
         </member>
         <member name="F:HintDotSdk.Core.FeedbackRules.Categories">
-            <summary>The categories the server knows: <see cref="F:HintDotSdk.Core.FeedbackRules.Bug"/> and <see cref="F:HintDotSdk.Core.FeedbackRules.Other"/>.</summary>
+            <summary>The categories the server knows: <see cref="F:HintDotSdk.Core.FeedbackRules.Bug"/>, <see cref="F:HintDotSdk.Core.FeedbackRules.Idea"/> and <see cref="F:HintDotSdk.Core.FeedbackRules.Other"/>.</summary>
         </member>
         <member name="M:HintDotSdk.Core.FeedbackRules.Text(System.String,System.Boolean@)">
             <summary>
@@ -485,17 +552,74 @@
             <paramref name="histogram"/> is <c>null</c>. Pure.
             </summary>
         </member>
+        <member name="T:HintDotSdk.Core.Freeze">
+            <summary>A freeze the game came back from: how long the main thread did not tick while the game was in front.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.Freeze.#ctor(System.DateTime,System.TimeSpan)">
+            <param name="since">the last tick before the freeze, UTC</param>
+            <param name="duration">from that tick to the next one</param>
+        </member>
+        <member name="P:HintDotSdk.Core.Freeze.Since">
+            <summary>The last tick before the freeze, UTC.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.Freeze.Duration">
+            <summary>From <see cref="P:HintDotSdk.Core.Freeze.Since"/> to the tick that ended the freeze.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.GameStart">
+            <summary>
+            The start of the game as the first session of its process carries it: how far it got and how long it took,
+            counted from the start of the process. Saved with the session, so a game that crashed while loading still
+            sends it on the next launch.
+            </summary>
+            <remarks>Not thread-safe: <see cref="T:HintDotSdk.Core.HintDotClient"/> uses it under its own lock.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.Began">
+            <summary><see cref="F:HintDotSdk.Core.GameStart.Stage"/>: the session began, the first scene is not on screen yet.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.FirstFrame">
+            <summary><see cref="F:HintDotSdk.Core.GameStart.Stage"/>: the first frame of the first scene was reached.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.Ready">
+            <summary><see cref="F:HintDotSdk.Core.GameStart.Stage"/>: the game said the player can play.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.Longest">
+            <summary>The longest time sent. A longer one is a debugger or a machine put to sleep while loading.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.Stage">
+            <summary>The furthest stage reached: <see cref="F:HintDotSdk.Core.GameStart.Began"/>, <see cref="F:HintDotSdk.Core.GameStart.FirstFrame"/> or <see cref="F:HintDotSdk.Core.GameStart.Ready"/>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.FirstFrameMs">
+            <summary>Milliseconds to the first frame. <c>null</c> when not reached or not known.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.ReadyMs">
+            <summary>Milliseconds until the player could play. <c>null</c> when not reached or not known.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.GameStart.FirstOfBuild">
+            <summary>True on the first launch of this build on this device.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.GameStart.InRange(System.Nullable{System.Int64})">
+            <summary><paramref name="ms"/> when it is above 0 and at most <see cref="F:HintDotSdk.Core.GameStart.Longest"/>, else <c>null</c>. Pure.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.GameStart.AddProps(HintDotSdk.Core.GameStart,System.Collections.Generic.IDictionary{System.String,System.Object})">
+            <summary>
+            The <c>session_end</c> properties of <paramref name="start"/>: <c>start_stage</c>, <c>start_ms</c> and
+            <c>start_ready_ms</c> where known, and <c>start_first</c> 1 on the first launch of the build. Nothing for
+            <c>null</c>. Pure.
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.HangWatch">
             <summary>
             Notices that the main thread stopped ticking while the game was in the foreground: a freeze. The
-            main thread reports each tick with <see cref="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)"/>. <see cref="M:HintDotSdk.Core.HangWatch.Check"/>, once a second on the
-            watch's own thread, reports a stall once the last beat is <see cref="F:HintDotSdk.Core.HangWatch.Threshold"/> old.
+            main thread reports each tick with <see cref="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)"/>, which returns the freeze it ended.
+            <see cref="M:HintDotSdk.Core.HangWatch.Check"/>, twice a second on the watch's own thread, reports a stall once the last beat is
+            <see cref="F:HintDotSdk.Core.HangWatch.Threshold"/> old, for the game that never comes back.
             </summary>
             <remarks>
             An unfocused or paused game is not watched: Unity may stop calling <c>Update</c> then. A gap in
             the checks themselves longer than the threshold means the whole process or the machine was
             suspended (sleep, a debugger), not a freeze, and starts the count again. One stall is reported once.
-            The next beat ends it. Thread-safe.
+            The next beat ends it. A freeze the game came back from is held to a stricter rule: any gap in the checks
+            over <see cref="F:HintDotSdk.Core.HangWatch.MaxCheckGap"/> during it drops it, as a short suspension looks the same. Thread-safe.
             </remarks>
         </member>
         <member name="F:HintDotSdk.Core.HangWatch.Threshold">
@@ -504,19 +628,39 @@
             5 seconds without reading its messages (<c>IsHungAppWindow</c>).
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.HangWatch.SurvivedThreshold">
+            <summary>How long a freeze the game came back from must have lasted to be reported by <see cref="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)"/>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HangWatch.MaxCheckGap">
+            <summary>
+            The longest gap between two checks that still proves the process was running. Over it the process may have
+            been suspended or the clock set forward, and the time without a tick says nothing.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.HangWatch.#ctor(HintDotSdk.Core.IClock,System.Func{System.DateTime,System.Boolean})">
             <param name="clock">the device clock</param>
             <param name="onStall">called on the checking thread with the last beat's time. Returns
             <c>false</c> when it could not record the stall, and it is offered again at the next check</param>
         </member>
+        <member name="M:HintDotSdk.Core.HangWatch.Reset(System.DateTime,System.Boolean)">
+            <summary>
+            Starts the count again at <paramref name="now"/>, as if the game had not ticked yet: at the start and at each
+            new session. The time up to the next <see cref="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)"/> is never returned as a freeze, but a stall in it
+            is still reported by <see cref="M:HintDotSdk.Core.HangWatch.Check"/>.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.HangWatch.Beat(System.DateTime,System.Boolean)">
-            <summary>A main-thread tick at <paramref name="now"/>. <paramref name="active"/> is false while the game is unfocused or paused.</summary>
+            <summary>
+            A main-thread tick at <paramref name="now"/>. <paramref name="active"/> is false while the game is
+            unfocused or paused. Returns the freeze this tick ended, <see cref="F:HintDotSdk.Core.HangWatch.SurvivedThreshold"/> or longer, or
+            <c>null</c>. The game must have been active at its start, whatever <paramref name="active"/> says now.
+            </summary>
         </member>
         <member name="M:HintDotSdk.Core.HangWatch.Check">
-            <summary>Looks at the time since the last beat and reports a stall. Called once a second by <see cref="M:HintDotSdk.Core.HangWatch.Run"/>, by hand in tests.</summary>
+            <summary>Looks at the time since the last beat and reports a stall. Called twice a second by <see cref="M:HintDotSdk.Core.HangWatch.Run"/>, by hand in tests.</summary>
         </member>
         <member name="M:HintDotSdk.Core.HangWatch.Run">
-            <summary>Starts the background thread that calls <see cref="M:HintDotSdk.Core.HangWatch.Check"/> every second. Idempotent.</summary>
+            <summary>Starts the background thread that calls <see cref="M:HintDotSdk.Core.HangWatch.Check"/> every half a second. Idempotent.</summary>
         </member>
         <member name="M:HintDotSdk.Core.HangWatch.Dispose">
             <summary>Stops the background thread, if running.</summary>
@@ -531,8 +675,9 @@
             <para>
             Call <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> once, then <see cref="M:HintDotSdk.Core.HintDotClient.Tick"/> every frame or so from the main thread,
             and <see cref="M:HintDotSdk.Core.HintDotClient.OnFocus(System.Boolean)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.OnPause(System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> as Unity reports them.
-            <see cref="M:HintDotSdk.Core.HintDotClient.Frame"/> once per rendered frame counts the frame rate.
-            <see cref="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})"/>, <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)"/> may be
+            <see cref="M:HintDotSdk.Core.HintDotClient.Frame"/> once per rendered frame counts the frame rate, <see cref="M:HintDotSdk.Core.HintDotClient.Memory(System.Int64,System.Int64)"/> beside it the memory.
+            <see cref="M:HintDotSdk.Core.HintDotClient.FirstFrame(System.Nullable{System.Int64})"/> and <see cref="M:HintDotSdk.Core.HintDotClient.GameReady(System.Nullable{System.Int64})"/> time the start of the game.
+            <see cref="M:HintDotSdk.Core.HintDotClient.Track(System.String,System.Collections.Generic.IDictionary{System.String,System.Object})"/>, <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/>, <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/> and <see cref="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)"/> may be
             called from any thread. Calls before
             <see cref="M:HintDotSdk.Core.HintDotClient.Start"/> or after <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> are ignored.
             </para>
@@ -551,6 +696,12 @@
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.SaveInterval">
             <summary>How often the open session is saved for recovery after a crash.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.MemorySaveStepMb">
+            <summary>
+            A memory peak this much above the last saved one, in MB, saves the session at once: the jump right before
+            an out-of-memory crash is not lost to <see cref="F:HintDotSdk.Core.HintDotClient.SaveInterval"/>.
+            </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.SendInterval">
             <summary>How often queued events are sent in a release build.</summary>
@@ -596,6 +747,15 @@
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.HeartbeatEvent">
             <summary>The name of the SDK's keep-alive event.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.FreezeEvent">
+            <summary>
+            The name of the event for a freeze the game came back from: <c>duration_ms</c>, and <c>loading</c> when
+            <see cref="M:HintDotSdk.Core.HintDotClient.SetLoading(System.Boolean)"/> was on during it. Its time is the last tick before the freeze.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.MaxFreezesPerSession">
+            <summary>The most <see cref="F:HintDotSdk.Core.HintDotClient.FreezeEvent"/> events a session sends. Further freezes are not reported.</summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotClient.CrashEvent">
             <summary>
@@ -679,7 +839,7 @@
             one each. Cut as <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/> cuts.
             </summary>
         </member>
-        <member name="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)">
+        <member name="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)">
             <summary>
             Sends a message the player wrote in the game's own form, with the category the player picked. It goes at once,
             without waiting for the send interval: a player often quits right after writing.
@@ -702,19 +862,75 @@
             <para>
             Checked on the device, each with a warning and never an exception: a <c>null</c>, empty or blank text is not
             sent. A text over <see cref="F:HintDotSdk.Core.FeedbackRules.MaxTextLength"/> characters is sent cut. A category other than
-            <see cref="F:HintDotSdk.Core.FeedbackRules.Bug"/> or <see cref="F:HintDotSdk.Core.FeedbackRules.Other"/> is left out, the text still goes.
+            <see cref="F:HintDotSdk.Core.FeedbackRules.Bug"/>, <see cref="F:HintDotSdk.Core.FeedbackRules.Idea"/> or <see cref="F:HintDotSdk.Core.FeedbackRules.Other"/> is left out, the text still goes.
             Properties that break <see cref="T:HintDotSdk.Core.EventRules"/> are left out. More than <see cref="F:HintDotSdk.Core.FeedbackRules.MaxPerMinute"/>
             messages in a minute are dropped.
             </para>
             </remarks>
             <param name="text">what the player wrote</param>
-            <param name="category"><see cref="F:HintDotSdk.Core.FeedbackRules.Bug"/>, <see cref="F:HintDotSdk.Core.FeedbackRules.Other"/> or <c>null</c></param>
+            <param name="category"><see cref="F:HintDotSdk.Core.FeedbackRules.Bug"/>, <see cref="F:HintDotSdk.Core.FeedbackRules.Idea"/>, <see cref="F:HintDotSdk.Core.FeedbackRules.Other"/> or <c>null</c></param>
             <param name="props">the game's own properties (the level, a save slot), may be <c>null</c>. Copied</param>
             <param name="attachDetails">true when the player chose to attach technical details</param>
+            <param name="attachScreenshot">true to send the picture <see cref="M:HintDotSdk.Core.HintDotClient.KeepScreenshot(System.Byte[])"/> took with the message,
+            when the player chose to attach it. Every call drops the kept picture, sent or not</param>
+            <param name="attachSave">true to send the save <see cref="M:HintDotSdk.Core.HintDotClient.CaptureFeedbackSave(System.Action{System.Int64})"/> took with the message, when
+            the player chose to attach it. The message does not wait for it: a save still compressing follows once it
+            is ready. Every call drops the kept save, sent or not</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.KeepScreenshot(System.Byte[])">
+            <summary>
+            Keeps <paramref name="jpeg"/>, the frame the engine layer took when the player opened the feedback form, for
+            the next <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/> with <c>attachScreenshot</c>. A new picture replaces the kept one, and
+            <c>null</c> drops it (a capture that failed). Kept in memory only until that call. Thread-safe.
+            </summary>
+            <param name="jpeg">a JPEG, or <c>null</c>. Not copied: do not change it after</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.SetFeedbackSaveProvider(System.Func{HintDotSdk.Core.HintDotSave})">
+            <summary>
+            Registers the game's save provider, which <see cref="M:HintDotSdk.Core.HintDotClient.CaptureFeedbackSave(System.Action{System.Int64})"/> calls: it returns the save to
+            attach to a feedback message (<see cref="M:HintDotSdk.Core.HintDotSave.FromBytes(System.String,System.Byte[],System.Nullable{System.DateTime})"/> or <see cref="M:HintDotSdk.Core.HintDotSave.FromFile(System.String,System.String,System.Nullable{System.DateTime})"/>), or
+            <c>null</c> when there is none now. A game that can serialise its state at any moment returns a fresh
+            snapshot, one that cannot returns its last checkpoint. <c>null</c> removes the provider. Thread-safe.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.SetFeedbackSaveProviderAsync(System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task{HintDotSdk.Core.HintDotSave}})">
+            <summary>
+            As <see cref="M:HintDotSdk.Core.HintDotClient.SetFeedbackSaveProvider(System.Func{HintDotSdk.Core.HintDotSave})"/>, for a game that needs time to make its save: the provider starts
+            it and returns at once, and its task ends with the save, or with <c>null</c> when there is none. The message
+            never waits for it. When the player sends first, the save follows its message as soon as it is there. A game
+            that quits before that loses the save, not the message. Replaces the other kind of provider, and <c>null</c>
+            removes it. Thread-safe.
+            </summary>
+            <param name="provider">called on the thread of <see cref="M:HintDotSdk.Core.HintDotClient.CaptureFeedbackSave(System.Action{System.Int64})"/>. Its token is cancelled when
+            nobody needs the save any more (<see cref="M:HintDotSdk.Core.HintDotClient.DiscardFeedback"/>, a message sent without it, a new capture, a
+            "no"): the game may then stop and end the task as cancelled. Its task may end on any thread</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.DiscardFeedback">
+            <summary>
+            Drops the picture and the save kept for the next <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>, from disk too: the player closed
+            the form without sending. A save the game is still making is told to stop. A message already sent keeps its
+            files. Thread-safe.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.CaptureFeedbackSave(System.Action{System.Int64})">
+            <summary>
+            Takes the player's save for the next <see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/> with <c>attachSave</c>, at the moment the
+            player decided to report, before the form opens: by the time they send, a checkpoint may have been written
+            over. Calls the save provider on this thread, then copies and gzip-compresses the save on a worker thread, so
+            a large file never stalls a frame. A new capture replaces the kept one. With consent the copy is kept on
+            disk, without consent in memory only.
+            </summary>
+            <remarks>
+            Never throws. No provider, a provider that throws or returns a save with neither bytes nor a file, a file
+            that cannot be read or compressed ends with -1 and a warning. A provider that returns <c>null</c> ends with -1
+            and no warning. A save larger than the server takes is refused at its upload, with a warning.
+            </remarks>
+            <param name="done">called once with the save's size in bytes after compression, or -1 when there is none.
+            Called on the worker thread, or on this one when the capture ends at once; may be <c>null</c></param>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.AddLogLine(System.String)">
             <summary>
-            Keeps one line of the game's log in memory for a message that attaches it (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/>): the
+            Keeps one line of the game's log in memory for a message that attaches it (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>): the
             last <see cref="F:HintDotSdk.Core.LogTail.MaxLength"/> characters, every absolute path cut to its file name. Never written to
             disk or sent otherwise. The engine layer feeds every line, whatever <see cref="F:HintDotSdk.Core.HintDotConfig.ReportLevel"/>
             sends as events.
@@ -748,7 +964,8 @@
             every <see cref="F:HintDotSdk.Core.HintDotClient.SaveInterval"/>, sends a <c>heartbeat</c> at once when the focused session has
             queued nothing for <see cref="F:HintDotSdk.Core.HintDotClient.HeartbeatInterval"/> and the device is online, and sends when a
             send is due. Each call tells the freeze watch (<see cref="F:HintDotSdk.Core.HintDotHost.WatchHangs"/>) the main thread
-            is alive, so call it from the main thread only.
+            is alive, so call it from the main thread only. The tick after a freeze of
+            <see cref="F:HintDotSdk.Core.HangWatch.SurvivedThreshold"/> or more queues a <see cref="F:HintDotSdk.Core.HintDotClient.FreezeEvent"/>.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.Frame">
@@ -758,11 +975,33 @@
             is unfocused, paused or loading (<see cref="M:HintDotSdk.Core.HintDotClient.SetLoading(System.Boolean)"/>) leaves its second out.
             </summary>
         </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.Memory(System.Int64,System.Int64)">
+            <summary>
+            Hands in the memory the game takes, in bytes: <paramref name="usedBytes"/> what the process holds in RAM,
+            <paramref name="committedBytes"/> what the system promised it. May be called every frame, one reading a
+            second counts. 0 or less is no reading. A peak <see cref="F:HintDotSdk.Core.HintDotClient.MemorySaveStepMb"/> MB above the last saved one
+            saves the session at once. Does nothing when <see cref="F:HintDotSdk.Core.HintDotConfig.CollectMemory"/> is off.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.FirstFrame(System.Nullable{System.Int64})">
+            <summary>
+            The first frame after the game's first scene is loaded, <paramref name="processAgeMs"/> milliseconds after
+            the process started (<see cref="T:HintDotSdk.Core.ProcessAge"/>), <c>null</c> when that is not known. Sent on
+            <c>session_end</c> of the session the process began with, and saved at once. Only the first call counts.
+            Ignored in any other session, and in a process that began without the player's permission to collect.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotClient.GameReady(System.Nullable{System.Int64})">
+            <summary>
+            The player can play now, usually the menu is up. <paramref name="processAgeMs"/> and everything else as in
+            <see cref="M:HintDotSdk.Core.HintDotClient.FirstFrame(System.Nullable{System.Int64})"/>. Only the first call counts, so a game may call it each time its menu opens.
+            </summary>
+        </member>
         <member name="M:HintDotSdk.Core.HintDotClient.SetLoading(System.Boolean)">
             <summary>
             Marks a load the game blocks on, such as a scene load: <c>true</c> before it, <c>false</c> after it.
-            The seconds with any loading in them are left out of the frame rate. Optional: a game that never calls
-            it is measured whole.
+            The seconds with any loading in them are left out of the frame rate, and a freeze during it is marked
+            <c>loading</c>. Optional: a game that never calls it is measured whole.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotClient.SetQuality(System.String)">
@@ -791,7 +1030,7 @@
             writes the queue to disk. With a <see cref="F:HintDotSdk.Core.HintDotHost.QuitTransport"/> it then sends the queue and
             blocks the calling thread for the answers up to <see cref="F:HintDotSdk.Core.HintDotConfig.QuitSendWait"/> in all
             (<see cref="M:HintDotSdk.Core.Dispatcher.SendOnQuit(HintDotSdk.Core.ITransport,System.TimeSpan,System.Boolean)"/>). Without consent or after an opt-out only the player's messages held in
-            memory (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/>) are sent, never the queue. What was not stored by then the next launch
+            memory (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>) are sent, never the queue. What was not stored by then the next launch
             sends. Cancels nothing and needs no frames. Later calls are ignored.
             </summary>
         </member>
@@ -905,6 +1144,33 @@
             frame rate. On by default: one counter per frame on the main thread.
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.CollectMemory">
+            <summary>
+            Whether <see cref="M:HintDotSdk.Core.HintDotClient.Memory(System.Int64,System.Int64)"/> counts readings, so <c>session_end</c> carries the memory the
+            game took. On by default: one reading a second.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.CollectStartup">
+            <summary>
+            Whether the first session of a process carries how the game started
+            (<see cref="M:HintDotSdk.Core.HintDotClient.FirstFrame(System.Nullable{System.Int64})"/>, <see cref="M:HintDotSdk.Core.HintDotClient.GameReady(System.Nullable{System.Int64})"/>). On by default.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.SaveFilesOnWifiOnly">
+            <summary>
+            Whether a feedback message's save file waits for an unmetered connection (Wi-Fi, Ethernet) before it is
+            uploaded, so a player's mobile data is not spent on a large file. On by default. The message and its
+            screenshot never wait. See <see cref="F:HintDotSdk.Core.HintDotHost.IsUnmetered"/>.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotConfig.MaxFeedbackFilesMb">
+            <summary>
+            The most space, in megabytes, that the pictures and saves of feedback messages take on the player's disk while
+            they wait to be sent. Default 200. Past it the oldest file is dropped with a warning, and its message still
+            goes. The files of the newest message are kept whatever their size. Without consent files wait in memory
+            instead, at most 25 MB of them. How large one file may be is the server's to say.
+            </summary>
+        </member>
         <member name="F:HintDotSdk.Core.HintDotConfig.QuitSendWait">
             <summary>
             How long <see cref="M:HintDotSdk.Core.HintDotClient.Quit"/> may wait in all for the answers to what it sends through
@@ -936,6 +1202,12 @@
         <member name="F:HintDotSdk.Core.HintDotHost.IsOnline">
             <summary>False while the device has no network at all (<c>internetReachability</c>).</summary>
         </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.IsUnmetered">
+            <summary>
+            False while the connection is metered (mobile data): a save file then waits when
+            <see cref="F:HintDotSdk.Core.HintDotConfig.SaveFilesOnWifiOnly"/> is on. True by default, for a desktop.
+            </summary>
+        </member>
         <member name="F:HintDotSdk.Core.HintDotHost.DataDirectory">
             <summary>
             The root for the SDK's files (<c>Application.persistentDataPath</c>). The SDK uses
@@ -965,6 +1237,17 @@
             The folder Unity's crash handler writes this run's report to
             (<c>UnityEngine.Windows.CrashReporting.crashReportFolder</c>), read when a session was left open
             to tell a crash from a kill. <c>null</c> where there is none (other platforms, the Editor).
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.ProcessId">
+            <summary>This run's process id where <see cref="F:HintDotSdk.Core.HintDotHost.RecentExits"/> tells of ended runs, else 0.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotHost.RecentExits">
+            <summary>
+            The system's records of how recent runs of the game ended (<c>getHistoricalProcessExitReasons</c> on
+            Android 11 and later), read once when a session was left open, on the thread that calls
+            <see cref="M:HintDotSdk.Core.HintDotClient.Start"/>. <c>null</c> where the system keeps none. When it throws, the
+            session ends as without records.
             </summary>
         </member>
         <member name="F:HintDotSdk.Core.HintDotHost.WatchHangs">
@@ -1066,6 +1349,40 @@
         <member name="M:HintDotSdk.Core.HintDotEvent.Iso(System.DateTime)">
             <summary>A UTC time as the server reads it: ISO-8601 with milliseconds and <c>Z</c>.</summary>
         </member>
+        <member name="T:HintDotSdk.Core.HintDotSave">
+            <summary>
+            The player's save, as the game's save provider hands it to the SDK when the player opens the feedback form
+            (<see cref="M:HintDotSdk.Core.HintDotClient.SetFeedbackSaveProvider(System.Func{HintDotSdk.Core.HintDotSave})"/>): either its bytes or the path of its file, with a name and
+            when it was written. The developer loads it to play from where the player was.
+            </summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotSave.Name">
+            <summary>The name the developer sees and downloads it under, as <c>slot1.sav</c>.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotSave.Bytes">
+            <summary>The save's content, or <c>null</c> for a file at <see cref="P:HintDotSdk.Core.HintDotSave.Path"/>.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotSave.Path">
+            <summary>The save's file, or <c>null</c> for <see cref="P:HintDotSdk.Core.HintDotSave.Bytes"/>.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.HintDotSave.SavedAtUtc">
+            <summary>
+            When the game wrote it, UTC, or <c>null</c>: then a file's modification time is used, and for bytes the
+            moment they were captured.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotSave.FromBytes(System.String,System.Byte[],System.Nullable{System.DateTime})">
+            <summary>A save the game serialised now, or holds in memory. The bytes are copied when captured.</summary>
+            <param name="name">the name to download it under; <c>null</c> or empty gives <c>save</c></param>
+            <param name="bytes">its content</param>
+            <param name="savedAtUtc">when it was written, UTC; <c>null</c> for the moment it is captured</param>
+        </member>
+        <member name="M:HintDotSdk.Core.HintDotSave.FromFile(System.String,System.String,System.Nullable{System.DateTime})">
+            <summary>A save file on disk, as the game's last checkpoint. It is copied when captured.</summary>
+            <param name="path">the file</param>
+            <param name="name">the name to download it under; <c>null</c> gives the file's own name</param>
+            <param name="savedAtUtc">when it was written, UTC; <c>null</c> for the file's modification time</param>
+        </member>
         <member name="T:HintDotSdk.Core.HintDotStatus">
             <summary>
             What the SDK holds and how sending goes, for a developer's debug overlay. A snapshot: it does not change
@@ -1092,6 +1409,9 @@
             <param name="timeout">how long a request may take before it counts as no answer (status 0)</param>
         </member>
         <member name="M:HintDotSdk.Core.HttpClientTransport.Post(System.String,System.String,System.Action{HintDotSdk.Core.HttpResult})">
+            <inheritdoc />
+        </member>
+        <member name="M:HintDotSdk.Core.HttpClientTransport.PostFile(System.String,System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.String},System.Byte[],System.String,System.Action{HintDotSdk.Core.HttpResult})">
             <inheritdoc />
         </member>
         <member name="T:HintDotSdk.Core.IClock">
@@ -1151,6 +1471,21 @@
             calls <paramref name="done"/> exactly once, from any thread and possibly before returning.
             </summary>
         </member>
+        <member name="M:HintDotSdk.Core.ITransport.PostFile(System.String,System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.String},System.Byte[],System.String,System.Action{HintDotSdk.Core.HttpResult})">
+            <summary>
+            POSTs a file to <paramref name="url"/> with the app's key in the <c>X-Api-Key</c> header and its
+            <c>Content-Length</c>, and calls <paramref name="done"/> exactly once, from any thread and possibly before
+            returning. Used for a feedback message's screenshot and save file. A file that cannot be read ends with
+            status 0.
+            </summary>
+            <param name="url">where to send it</param>
+            <param name="apiKey">the app's key</param>
+            <param name="contentType">the body's type, as <c>image/jpeg</c></param>
+            <param name="headers">further headers, may be <c>null</c>. Their values are ASCII</param>
+            <param name="body">the bytes to send, or <c>null</c> to send the file at <paramref name="path"/></param>
+            <param name="path">a file to send, read from disk as it goes, when <paramref name="body"/> is <c>null</c></param>
+            <param name="done">called with the result</param>
+        </member>
         <member name="T:HintDotSdk.Core.HttpResult">
             <summary>What a request ended with.</summary>
         </member>
@@ -1163,7 +1498,7 @@
         <member name="F:HintDotSdk.Core.HttpResult.Body">
             <summary>
             The answer's body as text, or <c>null</c> when there was none or the transport did not
-            read it. Only the events the server refused are read from it.
+            read it. The events the server refused are read from it, and why it refused a feedback file.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.HttpResult.#ctor(System.Int32,System.Nullable{System.TimeSpan},System.String)">
@@ -1210,7 +1545,7 @@
         <member name="T:HintDotSdk.Core.LogTail">
             <summary>
             The game's last log lines, kept in memory for a player's message that attaches them
-            (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean)"/>). Never written to disk, never sent otherwise.
+            (<see cref="M:HintDotSdk.Core.HintDotClient.SendFeedback(System.String,System.String,System.Collections.Generic.IDictionary{System.String,System.Object},System.Boolean,System.Boolean,System.Boolean)"/>). Never written to disk, never sent otherwise.
             </summary>
             <remarks>
             Every absolute path is cut to its file name as the line comes in (<see cref="M:HintDotSdk.Core.CrashLog.Scrub(System.String)"/>), so nothing
@@ -1231,6 +1566,58 @@
         </member>
         <member name="M:HintDotSdk.Core.LogTail.Clear">
             <summary>Forgets every kept line.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.MemorySnapshot">
+            <summary>A session's memory as saved: what recovery needs when the game was killed.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.MemorySnapshot.PeakMb">
+            <summary>The highest reading, in MB.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.MemorySnapshot.CommittedPeakMb">
+            <summary>The highest reading of the committed memory, in MB. 0 when the platform gave none.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.MemorySnapshot.Steps">
+            <summary>
+            How many readings fell in each step of <see cref="F:HintDotSdk.Core.MemoryStats.StepMb"/> MB, by the step's number. Only
+            steps with a reading are held. Never <c>null</c>.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.MemoryStats">
+            <summary>
+            The game's memory over a session: one reading a second, kept as the highest one and a histogram in steps of
+            <see cref="F:HintDotSdk.Core.MemoryStats.StepMb"/> MB. A second without a reading (a freeze, a suspended machine) is not counted.
+            </summary>
+            <remarks>Not thread-safe: <see cref="T:HintDotSdk.Core.HintDotClient"/> calls it under its own lock.</remarks>
+        </member>
+        <member name="F:HintDotSdk.Core.MemoryStats.StepMb">
+            <summary>The width of one step of the histogram, in MB: the median is known within it.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.MemoryStats.MaxStep">
+            <summary>The last step of the histogram. A reading above it counts there.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.MemoryStats.PeakMb">
+            <summary>The highest reading so far, in MB. 0 before the first.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.MemoryStats.Add(System.DateTime,System.Int64,System.Int64)">
+            <summary>
+            Hands in a reading at <paramref name="now"/>, device time UTC. Counted at most once a second, so it may be
+            called every frame. <paramref name="usedBytes"/> of 0 or less is no reading.
+            <paramref name="committedBytes"/> of 0 or less leaves only the committed memory out. Returns whether the
+            reading was counted.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.MemoryStats.Reset">
+            <summary>Forgets every reading: a new session starts.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.MemoryStats.Snapshot">
+            <summary>A copy of the readings so far. <c>null</c> when there are none.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.MemoryStats.AddProps(HintDotSdk.Core.MemorySnapshot,System.Collections.Generic.IDictionary{System.String,System.Object})">
+            <summary>
+            The <c>session_end</c> properties of <paramref name="memory"/>: <c>mem_peak_mb</c>, <c>mem_median_mb</c>
+            (within <see cref="F:HintDotSdk.Core.MemoryStats.StepMb"/> MB), <c>mem_seconds</c>, the number of readings, and
+            <c>mem_committed_peak_mb</c> where the platform gave it. Nothing for <c>null</c> or no reading. Pure.
+            </summary>
         </member>
         <member name="T:HintDotSdk.Core.CrashInfo">
             <summary>What a Windows minidump says about the crash it was written for.</summary>
@@ -1279,6 +1666,49 @@
             not a minidump, is cut short or has no exception. Never throws for I/O.
             </summary>
         </member>
+        <member name="T:HintDotSdk.Core.ProcessAge">
+            <summary>
+            How long the game's process has run. The age is given once, as the operating system tells it, and counted on
+            by a clock that only goes forward, so a change of the device clock while the game loads does not reach it.
+            </summary>
+            <remarks>Thread-safe: nothing changes after construction.</remarks>
+        </member>
+        <member name="M:HintDotSdk.Core.ProcessAge.#ctor(System.Nullable{System.Int64})">
+            <param name="ageMs">
+            the process's age now, in milliseconds. <c>null</c> or below 0 when the system does not tell it
+            </param>
+        </member>
+        <member name="P:HintDotSdk.Core.ProcessAge.Ms">
+            <summary>The process's age in milliseconds. <c>null</c> when the system did not tell it.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ProcessAge.FromLinux(System.String,System.String,System.Int64)">
+            <summary>
+            The process's age in milliseconds from what Linux tells: <paramref name="stat"/> is
+            <c>/proc/self/stat</c>, <paramref name="uptime"/> is <c>/proc/uptime</c>,
+            <paramref name="ticksPerSecond"/> the kernel's clock ticks. <c>null</c> when either is not as expected. Pure.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.ProcessExit">
+            <summary>
+            Why the system says an earlier run of the game ended, as Android 11 and later keeps it
+            (<c>android.app.ApplicationExitInfo</c>). No other system tells it.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ProcessExit.ProcessId">
+            <summary>The run's process id. The system gives it to another process later.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ProcessExit.At">
+            <summary>When the run ended, device time UTC.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ProcessExit.Reason">
+            <summary>Android's reason, a <c>REASON_</c> constant of <c>ApplicationExitInfo</c>.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ProcessExit.Importance">
+            <summary>
+            How much the run mattered to the player as it ended, an <c>IMPORTANCE_</c> constant of
+            <c>ActivityManager.RunningAppProcessInfo</c>.
+            </summary>
+        </member>
         <member name="T:HintDotSdk.Core.QueueWriter">
             <summary>
             Writes an <see cref="T:HintDotSdk.Core.EventQueue"/>'s buffered events to disk on a thread of its own, so that
@@ -1297,6 +1727,113 @@
         </member>
         <member name="M:HintDotSdk.Core.QueueWriter.Dispose">
             <summary>Stops the thread and writes what is left on the calling thread. Idempotent.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.ScreenshotMarkup">
+            <summary>
+            The player's marks on a feedback screenshot before it is sent: pen strokes and boxes that hide a part of the
+            picture, with Undo. Works on raw RGBA pixels, so an engine layer hands it its frame and shows
+            <see cref="P:HintDotSdk.Core.ScreenshotMarkup.Pixels"/> back. Every mark is opaque, so nothing under a box shows through.
+            </summary>
+            <remarks>
+            Coordinates are in the picture's pixels: <c>x</c> from 0 to <see cref="P:HintDotSdk.Core.ScreenshotMarkup.Width"/>, <c>y</c> from 0 to
+            <see cref="P:HintDotSdk.Core.ScreenshotMarkup.Height"/>, where row 0 is the first row in the buffer. Pixel <c>(i, j)</c> covers
+            <c>[i, i + 1)</c> by <c>[j, j + 1)</c>. Calls with a coordinate that is not a finite number are ignored.
+            Not thread-safe: use one instance from one thread.
+            </remarks>
+        </member>
+        <member name="P:HintDotSdk.Core.ScreenshotMarkup.Width">
+            <summary>The picture's width in pixels.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.ScreenshotMarkup.Height">
+            <summary>The picture's height in pixels.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.ScreenshotMarkup.Pixels">
+            <summary>
+            The picture with its marks, 4 bytes (red, green, blue, alpha) per pixel, row 0 first. The same array for the
+            instance's life, changed in place by every mark, <see cref="M:HintDotSdk.Core.ScreenshotMarkup.Undo"/> and <see cref="M:HintDotSdk.Core.ScreenshotMarkup.Clear"/>.
+            </summary>
+        </member>
+        <member name="P:HintDotSdk.Core.ScreenshotMarkup.MarkCount">
+            <summary>The number of strokes and boxes on the picture. 0 means it is the original.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotMarkup.Create(System.Byte[],System.Int32,System.Int32)">
+            <summary>
+            A markup over a copy of <paramref name="rgba"/>, or <c>null</c> when the buffer is missing or its length is
+            not <c>width * height * 4</c>. The buffer is copied, never changed.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotMarkup.StartLine(System.Single,System.Single,System.Single,System.Byte,System.Byte,System.Byte)">
+            <summary>
+            Starts a pen stroke at a point and paints a dot there. Every pixel whose centre lies within half of
+            <paramref name="thickness"/> of the stroke's path is painted.
+            </summary>
+            <param name="x">in the picture's pixels</param>
+            <param name="y">in the picture's pixels</param>
+            <param name="thickness">the pen's width in the picture's pixels, at least 1.5</param>
+            <param name="red">the colour's red</param>
+            <param name="green">the colour's green</param>
+            <param name="blue">the colour's blue</param>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotMarkup.ContinueLine(System.Single,System.Single)">
+            <summary>
+            Extends the stroke <see cref="M:HintDotSdk.Core.ScreenshotMarkup.StartLine(System.Single,System.Single,System.Single,System.Byte,System.Byte,System.Byte)"/> began to a point, painting the segment from the last point.
+            Ignored without a stroke to extend.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotMarkup.AddBox(System.Single,System.Single,System.Single,System.Single,System.Byte,System.Byte,System.Byte)">
+            <summary>
+            Paints a box between two opposite corners, in any order. It covers every pixel it touches, even in part, so
+            a name under it is gone whole. Ends the pen stroke.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotMarkup.Undo">
+            <summary>
+            Removes the last stroke or box. The picture is then byte for byte as before it. False when there was none.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotMarkup.Clear">
+            <summary>Removes every mark: <see cref="P:HintDotSdk.Core.ScreenshotMarkup.Pixels"/> is the original again.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotMarkup.ToImage(System.Single,System.Single,System.Single,System.Single,System.Single,System.Single,System.Int32,System.Int32,System.Boolean,System.Single@,System.Single@)">
+            <summary>
+            Maps a point on screen to the picture's pixels, given where the picture is shown. False, with both outputs 0,
+            when the point is outside the shown picture or the input is not usable.
+            </summary>
+            <param name="pointX">the point, in the screen's units</param>
+            <param name="pointY">the point, in the screen's units</param>
+            <param name="shownX">the shown picture's left edge</param>
+            <param name="shownY">the shown picture's edge where the screen's y is smallest</param>
+            <param name="shownWidth">the shown picture's width, above 0</param>
+            <param name="shownHeight">the shown picture's height, above 0</param>
+            <param name="width">the picture's width in pixels</param>
+            <param name="height">the picture's height in pixels</param>
+            <param name="flipY">true when the screen's y runs the other way from the picture's rows, as Unity's GUI
+            coordinates over a texture whose row 0 is the bottom</param>
+            <param name="x">the point in the picture's pixels</param>
+            <param name="y">the point in the picture's pixels</param>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotMarkup.ToImageLength(System.Single,System.Single,System.Int32)">
+            <summary>
+            A length on screen (a pen's thickness) in the picture's pixels, given the shown picture's width, so a stroke
+            looks the same at any shown size. 0 when the input is not usable.
+            </summary>
+        </member>
+        <member name="T:HintDotSdk.Core.ScreenshotRules">
+            <summary>
+            What a message's screenshot must be: a JPEG. How large it may be is the server's to say, so its limit can change
+            without a new version of the game. Pure and thread-safe.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotRules.Problem(System.Byte[])">
+            <summary>
+            Why <paramref name="jpeg"/> is not uploaded, or <c>null</c> when it is a JPEG. Reads only the header.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ScreenshotRules.TrySize(System.Byte[],System.Int32@,System.Int32@)">
+            <summary>
+            The size a JPEG's frame header (SOF) declares. False when the bytes hold no frame header before the image
+            data.
+            </summary>
         </member>
         <member name="T:HintDotSdk.Core.HintDotConsent">
             <summary>The player's answer to the developer's consent dialog.</summary>
@@ -1334,6 +1871,12 @@
             device time UTC. <c>null</c> otherwise.
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.ProcessId">
+            <summary>
+            The process the session was last saved in (<see cref="F:HintDotSdk.Core.HintDotHost.ProcessId"/>), to find the system's
+            record of its end. 0 when not known.
+            </summary>
+        </member>
         <member name="F:HintDotSdk.Core.SessionSnapshot.FrameSeconds">
             <summary>
             The seconds of play by frames counted in each (<see cref="M:HintDotSdk.Core.FrameStats.Histogram"/>), so a recovered
@@ -1342,6 +1885,12 @@
         </member>
         <member name="F:HintDotSdk.Core.SessionSnapshot.Quality">
             <summary>The game's quality level as last handed in (<see cref="M:HintDotSdk.Core.HintDotClient.SetQuality(System.String)"/>). <c>null</c> when none was.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.Memory">
+            <summary>The memory the game took, so a recovered session sends it. <c>null</c> when none was read.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.SessionSnapshot.Start">
+            <summary>How the game started. <c>null</c> for a session that did not begin with its process.</summary>
         </member>
         <member name="T:HintDotSdk.Core.SdkState">
             <summary>What the SDK keeps between launches in <c>state.json</c>.</summary>
@@ -1504,6 +2053,9 @@
         </member>
         <member name="P:HintDotSdk.Core.SessionTracker.Current">
             <summary>The open session as it stands, or <c>null</c> when none is open.</summary>
+        </member>
+        <member name="P:HintDotSdk.Core.SessionTracker.IsOpen">
+            <summary>True while a session is open. Copies nothing, so it may be asked every frame.</summary>
         </member>
         <member name="P:HintDotSdk.Core.SessionTracker.Active">
             <summary>True while the game has focus and is not paused.</summary>

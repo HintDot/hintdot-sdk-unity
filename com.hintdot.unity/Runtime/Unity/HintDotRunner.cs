@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using HintDotSdk.Core;
 using UnityEngine;
 
@@ -15,11 +16,25 @@ namespace HintDotSdk
         private HintDotClient client;
         private Action quitting;
         private ILog log;
+        private MemoryCounters memory;
         private volatile bool online = true;
+        private volatile bool unmetered = true;
+
+        /* Calls from other threads that must run on the main thread, run at the next frame. */
+        private readonly ConcurrentQueue<Action> mainThread = new ConcurrentQueue<Action>();
         private int quality = -1;
 
         /* Read by the dispatcher. internetReachability itself is read on the main thread only. */
         internal bool Online => online;
+
+        /* False on mobile data: a feedback save waits for Wi-Fi (HintDotSettings.SaveFilesOnWifiOnly). */
+        internal bool Unmetered => unmetered;
+
+        /* Runs `call` on the main thread at the next frame. Any thread. */
+        internal void RunOnMainThread(Action call)
+        {
+            mainThread.Enqueue(call);
+        }
 
         internal static HintDotRunner Create(ILog log)
         {
@@ -32,19 +47,42 @@ namespace HintDotSdk
         }
 
         /* onQuit runs on OnApplicationQuit, which the Editor raises when Play mode stops too. */
-        internal void Attach(HintDotClient attached, Action onQuit)
+        internal void Attach(HintDotClient attached, Action onQuit, bool readMemory = false)
         {
             client = attached;
             quitting = onQuit;
+            if (readMemory && memory == null)
+            {
+                memory = new MemoryCounters();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            memory?.Dispose();
+            memory = null;
         }
 
         private void Update()
         {
             ReadReachability();
+            while (mainThread.TryDequeue(out Action call))
+            {
+                try
+                {
+                    call();
+                }
+                catch (Exception e)
+                {
+                    log?.Warn("A HintDot callback threw: " + e.Message);
+                }
+            }
+
             Safely(c =>
             {
                 ReadQuality(c);
                 c.Frame();
+                memory?.Read(c);
                 c.Tick();
             });
         }
@@ -94,7 +132,10 @@ namespace HintDotSdk
 
         private void ReadReachability()
         {
-            online = Application.internetReachability != NetworkReachability.NotReachable;
+            NetworkReachability reachability = Application.internetReachability;
+            online = reachability != NetworkReachability.NotReachable;
+            /* Wi-Fi or a cable. A desktop on a phone's hotspot reads as this too: the OS does not say. */
+            unmetered = reachability == NetworkReachability.ReachableViaLocalAreaNetwork;
         }
 
         private void Safely(Action<HintDotClient> call)

@@ -44,6 +44,7 @@ namespace HintDotSdk.Tests
         [TestCase(RuntimePlatform.OSXPlayer, "macos")]
         [TestCase(RuntimePlatform.LinuxEditor, "linux")]
         [TestCase(RuntimePlatform.Android, "android")]
+        [TestCase(RuntimePlatform.IPhonePlayer, "ios")]
         public void Platform_IsTheServersTag(RuntimePlatform platform, string tag)
         {
             Assert.That(DeviceInfo.Platform(platform), Is.EqualTo(tag));

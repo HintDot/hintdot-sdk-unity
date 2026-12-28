@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e41c75b71136547c396662394839a365, type: 3}
+  m_Name: HintDotFeedbackTexts
+  m_EditorClassIdentifier: 
+  Title: Send feedback
+  Bug: Bug
+  Idea: Idea
+  Other: Other
+  Placeholder: What happened?
+  AttachScreenshot: Attach screenshot
+  MarkUp: Mark up
+  AttachSave: Attach save
+  AttachSaveHint: Your progress, to replay the bug
+  TakingSave: Being prepared, follows your message while the game runs
+  NoSave: The save could not be taken
+  AttachDetails: Attach technical details
+  AttachDetailsHint: Game version, platform and the last lines of the game log
+  Send: Send
+  Cancel: Cancel
+  NotSent: The message could not be sent
+  ThanksTitle: Thank you!
+  ThanksText: Your message goes to the developers
+  Close: Close
+  Pen: Pen
+  Hide: Hide
+  Undo: Undo
+  Clear: Clear
+  Done: Done

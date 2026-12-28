@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.1.0-rc.9
+
+- **Why Android closed the game:** on Android 11 and later the next launch reads the system's own reason. A session the
+  game never closed now tells an "app not responding" (ANR), a crash, a lack of memory and a player who closed the game
+  apart. No permission is needed, and no thread dump leaves the device.
+- **Freezes the game came back from:** a freeze of 2 seconds or more is reported with its length, and marked when it
+  happened between `HintDot.SetLoading(true)` and `SetLoading(false)`. Not in the Editor and not in the browser.
+- **iOS builds report the platform `ios`** instead of `iphoneplayer`, and the package carries Apple's privacy manifest
+  (`PrivacyInfo.xcprivacy`). Tested on an iPhone with Unity 2022.3.
+- **How long the game takes to start:** the end of a launch's first session carries the time from the start of the
+  process to the first frame, on Windows, macOS and Linux, and whether it was the first launch of this build. Call
+  `HintDot.GameReady()` when the player can play, usually when the main menu is up, to have that time too, and the share
+  of players who left while the game was loading. `CollectStartup` in the settings turns it off.
+- **The memory the game takes:** each session's end carries the highest and the median memory, read once a second, also
+  of a session that ran out of memory and crashed. `CollectMemory` in the settings turns it off.
+- **An idea category for feedback:** `HintDot.FeedbackIdea` beside `FeedbackBug` and `FeedbackOther`. The Feedback
+  Form sample has Bug, Idea and Other.
+- **The app's data deleted on HintDot starts the install again:** every batch names the data epoch it was made for. A batch the server
+  refuses as made for deleted data (HTTP 409, `DATA_EPOCH_CHANGED`) drops what was queued but the players' feedback messages, which go again with their screenshots (one written offline after the deletion is kept), ends the open session
+  without a `session_end` and starts a new one at the next tick, event or return to the front, with `session_start`,
+  `session_num` 1 and `first_launch`, under the same install id. Stability, Retention and the first-session funnel see
+  the player again without a restart of the game.
+- **A screenshot with a feedback message:** `HintDot.CaptureFeedbackScreenshot` takes the frame when the player opens
+  the game's form and hands back a preview, and `SendFeedback(..., attachScreenshot: true)` sends it with the message.
+  The frame is scaled to 1280 pixels on the long side and encoded as JPEG off the main thread. It waits on disk while
+  offline, and never touches the disk without consent. `ScreenshotSize` (Small 854 px, Medium 1280 px by default
+  or Large 1920 px) and `ScreenshotQuality` (1 to 100, 75 by default) in the settings set its size and
+  JPEG quality.
+- **The player marks up the screenshot** (with HintDot.Core's `ScreenshotMarkup`): `HintDotScreenshotMarkup` draws pen
+  strokes and opaque boxes that hide a name or a chat on a copy of the preview, with Undo, and
+  `HintDot.SetFeedbackScreenshot` replaces the kept picture with the edited one, encoded at once. The original is
+  dropped, so a hidden part never leaves the device.
+- **A ready feedback window, the Feedback Form sample:** a Canvas prefab to put into your game, with the category, the
+  text, the screenshot and its editor (a pen, Hide, Undo, Clear, Done), and checks for the screenshot, the save and the
+  technical details. Its colours, font and sprites are in one theme asset, dark and light ones come with it, and its
+  texts in another. It needs TextMeshPro.
+- **The verbose log names the server that gave no answer,** so a forgotten port shows, and says that a message without
+  consent is still waiting to be sent.
+- **A save that takes the game long:** `HintDot.SetFeedbackSaveProviderAsync` takes a provider that returns a task, so a save
+  of seconds or minutes never freezes the game. The message goes at once and the save follows it. A token tells the
+  game when nobody needs the save any more.
+- **`HintDot.DiscardFeedback`:** call it when the player closes the form without sending. The picture and the save go at
+  once, from disk too.
+- **Feedback files wait by size, not by number:** any number of screenshots and saves waits for a connection, up to
+  `MaxFeedbackFilesMb` in the settings, 200 MB by default, where before it was 3 screenshots and 1 save. Past it the
+  oldest file goes and its message is still sent. Without consent they wait in memory, at most 25 MB. The SDK no longer
+  checks how large a file is: the service does, and the console shows its reason.
+- **The Basic sample's feedback form is gone.** Its button sends a test message at once.
+- **A save file with a feedback message:** `HintDot.SetFeedbackSaveProvider` registers the game's provider (it may be
+  called before `Init`), `HintDot.CaptureFeedbackSave` takes the save with the screenshot and reports its size on the
+  main thread, and `SendFeedback(..., attachSave: true)` sends it after the message. The save is compressed off the
+  main thread and uploaded from disk with `UploadHandlerFile`, up to 50 MB after compression. `SaveFilesOnWifiOnly` in
+  the settings, on by default, holds it on mobile data. The Feedback Form sample offers "Attach save" with its
+  size, off until the player ticks it.
+
 ## 0.1.0-rc.8
 
 - **`app_update` says what changed** (with HintDot.Core 0.1.0-rc.7): a new property `changed` with the value `version`

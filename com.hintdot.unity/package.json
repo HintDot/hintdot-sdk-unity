@@ -1,9 +1,12 @@
 {
   "name": "com.hintdot.unity",
-  "version": "0.1.0-rc.8",
+  "version": "0.1.0-rc.9",
   "displayName": "HintDot",
   "description": "Event analytics for PC games: sessions, levels, errors and hardware, queued on disk for offline play.",
   "unity": "2022.3",
+  "dependencies": {
+    "com.unity.modules.androidjni": "1.0.0"
+  },
   "license": "MIT",
   "documentationUrl": "https://github.com/HintDot/hintdot-sdk-unity#readme",
   "changelogUrl": "https://github.com/HintDot/hintdot-sdk-unity/blob/main/com.hintdot.unity/CHANGELOG.md",
@@ -17,6 +20,11 @@
       "displayName": "Basic",
       "description": "A ready scene with a button per SDK call and the send status: fill DebugApiKey in HintDotSampleSettings and press Play.",
       "path": "Samples~/Basic"
+    },
+    {
+      "displayName": "Feedback Form",
+      "description": "A feedback window for your game: a Canvas prefab with a screenshot editor, recoloured in one theme asset. Needs TextMeshPro.",
+      "path": "Samples~/FeedbackForm"
     }
   ]
 }
