@@ -47,8 +47,6 @@
   `MaxFeedbackFilesMb` in the settings, 200 MB by default, where before it was 3 screenshots and 1 save. Past it the
   oldest file goes and its message is still sent. Without consent they wait in memory, at most 25 MB. The SDK no longer
   checks how large a file is: the service does, and the console shows its reason.
-- **Fixed: an `http://` endpoint in a project that does not allow HTTP stopped every send** until the game was started
-  again. The console now says once what to change, and what is queued is tried again.
 - **The Basic sample's feedback form is gone.** Its button sends a test message at once.
 - **A save file with a feedback message:** `HintDot.SetFeedbackSaveProvider` registers the game's provider (it may be
   called before `Init`), `HintDot.CaptureFeedbackSave` takes the save with the screenshot and reports its size on the
