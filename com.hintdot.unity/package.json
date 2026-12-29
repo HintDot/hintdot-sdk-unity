@@ -18,7 +18,7 @@
   "samples": [
     {
       "displayName": "Basic",
-      "description": "A ready scene with a button per SDK call and the send status: fill DebugApiKey in HintDotSampleSettings and press Play.",
+      "description": "A ready scene with a button per SDK call and the send status: it uses your HintDotSettings.",
       "path": "Samples~/Basic"
     },
     {

@@ -221,6 +221,10 @@ namespace HintDotSdk
                 sdkLog = log;
                 screenshotSize = settings.ScreenshotSize;
                 screenshotQuality = Mathf.Clamp(settings.ScreenshotQuality, 1, 100);
+                if (debug || settings.VerboseLog)
+                {
+                    log.Info(StartLine.For(settings.Mode, started.Consent, started.OptedOut));
+                }
             }
         }
 
