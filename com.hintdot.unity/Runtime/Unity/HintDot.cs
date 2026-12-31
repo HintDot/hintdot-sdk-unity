@@ -20,7 +20,7 @@ namespace HintDotSdk
     public static class HintDot
     {
         /// <summary>The package version, sent as <c>unity/&lt;version&gt;</c>. Matches <c>package.json</c>.</summary>
-        public const string Version = "0.1.0-rc.9";
+        public const string Version = "0.1.0-rc.10";
 
         private static readonly object Gate = new object();
         private static readonly PendingCalls Pending = new PendingCalls();
@@ -221,6 +221,10 @@ namespace HintDotSdk
                 sdkLog = log;
                 screenshotSize = settings.ScreenshotSize;
                 screenshotQuality = Mathf.Clamp(settings.ScreenshotQuality, 1, 100);
+                if (debug || settings.VerboseLog)
+                {
+                    log.Info(StartLine.For(settings.Mode, started.Consent, started.OptedOut));
+                }
             }
         }
 

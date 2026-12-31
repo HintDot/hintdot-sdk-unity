@@ -31,7 +31,8 @@ the version fixed until you change it. Drop `#<version>` to follow `main`.
 
 ## Set up
 
-1. **Assets → Create → HintDot → Settings**, saved as `Resources/HintDotSettings.asset`.
+1. Create the folder `Assets/Resources`, if there is none. In it choose **Create → HintDot → Settings** and keep the
+   name `HintDotSettings`. Any other `Resources` folder inside `Assets` works too.
 2. Paste the keys from the app's Setup screen in HintDot: `ApiKey` for release builds, and if you want
    them, `PlaytestApiKey` (builds with the scripting define `HINTDOT_PLAYTEST`) and `DebugApiKey` (the
    Editor and development builds). A build kind with an empty key sends nothing.
@@ -115,10 +116,10 @@ can play. Without that call HintDot cannot tell who left while the game was load
 These calls, `CaptureFeedbackScreenshot`, `CaptureFeedbackSave`, `SetFeedbackScreenshot` and the markup aside, may come from any thread and never throw. Problems go to the console with a `[HintDot]`
 prefix.
 
-**Window → Package Manager → HintDot → Samples → Basic** imports a ready scene: open `Basic.unity`,
-paste the debug key into `DebugApiKey` of `HintDotSampleSettings` beside it and press Play. Its menu
-has a button per call and starts the SDK from that asset, with the verbose log on. When the game's own
-`Resources/HintDotSettings` has already started the SDK, the menu uses it as it is.
+**Window → Package Manager → HintDot → Samples → Basic** imports a ready scene with a button per call. It uses
+your `Resources/HintDotSettings`: with `DebugApiKey` filled in, open `Basic.unity` and press Play. When HintDot is not
+started, the scene says how to create the settings. If your game calls `HintDot.Init` itself, put your settings asset
+into the **Settings** field of the scene's sample menu.
 
 ## A ready feedback window
 
@@ -145,13 +146,16 @@ message could not be sent.
 - **Input:** the old Input Manager and the Input System package, a mouse, touch and a gamepad. Drawing on the
   screenshot needs a mouse or a finger.
 
-`Demo/FeedbackFormDemo.unity` shows it. It opens without a key. To send, paste the debug key into
-`HintDotFeedbackDemoSettings` beside it. The demo gives the consent in code: your game asks the player.
+`Demo/FeedbackFormDemo.unity` shows it. It opens without a key. To send, it uses your
+`Resources/HintDotSettings`, with `DebugApiKey` filled in. The demo leaves the consent to your game: without it the
+message is sent alone, with no session.
 
 ## Debugging
 
 - `VerboseLog` in the settings logs every event queued or dropped and every send's outcome to the
   console, in any build where it is on. Off by default.
+- When it starts, HintDot writes one line to the console in the Editor and development builds, `VerboseLog` or not:
+  whether it collects, and if not, why. In full mode nothing is collected before `HintDot.SetConsent(true)`.
 - `HintDot.Status()` returns the events queued, the last send's HTTP status and time, the next
   try during a backoff, and a stop for an unknown key. It reads the queue folder: call it about once a
   second. The sample menu shows it at the top.

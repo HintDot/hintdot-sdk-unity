@@ -193,4 +193,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 487d4ab3b769f4f43aebb856113509da, type: 3}
   m_Name:
   m_EditorClassIdentifier:
-  settings: {fileID: 11400000, guid: d6df4d009c564225b5cd778fb8ce9b92, type: 2}
+  settings: {fileID: 0}

@@ -7,24 +7,30 @@ using UnityEngine;
 namespace HintDotSdk.Samples
 {
     /// <summary>
-    /// A button per SDK call, drawn with IMGUI. The Basic scene holds it with <see cref="settings"/> set to
-    /// HintDotSampleSettings: fill its DebugApiKey and press Play. The lines at the top show what is queued and
-    /// how the last send went.
+    /// A button per SDK call, drawn with IMGUI. It uses the project's own Resources/HintDotSettings, which starts the SDK
+    /// before the scene, and says how to create it when nothing has started the SDK. The lines at the top show what is
+    /// queued and how the last send went.
     /// </summary>
     public sealed class HintDotSampleMenu : MonoBehaviour
     {
         private const float ReferenceHeight = 720f;
         private const float MenuWidth = 360f;
 
-        /*
-         * Started from here, not from Resources: a game that imports the sample may have its own
-         * Resources/HintDotSettings, and two assets of one name there would be loaded in no set order. When the
-         * game's asset already started the SDK, it stays as it is.
-         */
+        private const string NoSettings = "HintDot is not started: no settings found.\n"
+                                          + "1. Create the folder Assets/Resources, if there is none.\n"
+                                          + "2. In it choose Create \u2192 HintDot \u2192 Settings and keep the name HintDotSettings.\n"
+                                          + "3. Fill in Debug Api Key and Endpoint: copy both from your app's Setup screen on app.hintdot.com.\n"
+                                          + "4. Press Play again.";
+
+        private const string SettingsNotUsed = "HintDot is not started, though its settings are there. Fill in Debug Api Key and "
+                                               + "Endpoint from your app's Setup screen on app.hintdot.com, keep Auto Initialize on and press Play again.";
+
+        /* Empty in the scene: the sample brings no settings of its own, so a project never has two. */
         [SerializeField]
-        [Tooltip("The settings to start the SDK with when nothing has started it yet. Empty: the menu only calls it.")]
+        [Tooltip("Optional: your settings asset, when it does not start the SDK by itself.")]
         private HintDotSettingsAsset settings = null;
 
+        private string notStarted = SettingsNotUsed;
         private int level = 1;
         private float levelStartedAt;
         private float statusReadAt = float.MinValue;
@@ -35,8 +41,19 @@ namespace HintDotSdk.Samples
 
         private void Awake()
         {
-            if (settings == null || HintDot.IsInitialized)
+            if (HintDot.IsInitialized)
             {
+                return;
+            }
+
+            if (settings == null)
+            {
+                if (Resources.Load<HintDotSettingsAsset>(HintDotSettingsAsset.ResourceName) == null)
+                {
+                    notStarted = NoSettings;
+                }
+
+                Debug.LogWarning("[HintDot sample] " + notStarted, this);
                 return;
             }
 
@@ -76,7 +93,11 @@ namespace HintDotSdk.Samples
             GUILayout.Label("Initialized: " + HintDot.IsInitialized + "   Consent: " + HintDot.Consent);
             if (!HintDot.IsInitialized)
             {
-                GUILayout.Label("Not started: fill DebugApiKey in HintDotSampleSettings, see the console.");
+                GUILayout.Label(notStarted);
+            }
+            else if (HintDot.Consent == HintDotConsent.Unknown && !HintDot.OptedOut)
+            {
+                GUILayout.Label("In full mode nothing is collected until the player agrees: press Consent: yes.");
             }
 
             GUILayout.Label("Queued: " + status.Queued);

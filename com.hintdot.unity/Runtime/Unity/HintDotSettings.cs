@@ -55,9 +55,9 @@ namespace HintDotSdk
 
         /// <summary>
         /// Logs every event queued or dropped and every send's outcome to the console, in any build where it
-        /// is on. Off by default: warnings only, and those in the Editor and development builds.
+        /// is on. Off by default: a line at the start and warnings, and those in the Editor and development builds only.
         /// </summary>
-        [Tooltip("Log every queued event and every send to the console, in any build. Off: warnings only.")]
+        [Tooltip("Log every queued event and every send to the console, in any build. Off: a line at the start and warnings only.")]
         public bool VerboseLog;
 
         /// <summary>

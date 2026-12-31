@@ -542,8 +542,11 @@ namespace HintDotSdk.Samples
         {
             foreach (Selectable control in part.GetComponentsInChildren<Selectable>(true))
             {
-                /* In the field Escape only ends the typing, so a player does not lose the text by it. */
-                if (!(control is TMP_InputField))
+                if (control is TMP_InputField)
+                {
+                    control.gameObject.AddComponent<HintDotFeedbackFieldCancel>().Cancelled = cancelled;
+                }
+                else
                 {
                     control.gameObject.AddComponent<HintDotFeedbackCancel>().Cancelled = cancelled;
                 }

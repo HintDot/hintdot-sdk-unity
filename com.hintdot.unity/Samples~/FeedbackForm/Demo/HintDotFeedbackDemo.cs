@@ -8,13 +8,22 @@ using UnityEngine.UI;
 namespace HintDotSdk.Samples
 {
     /// <summary>
-    /// How a game uses the feedback form: it starts HintDot, hands over the player's save and opens the form from its
-    /// own button. Fill DebugApiKey in HintDotFeedbackDemoSettings to send. Without it the form opens, but does not send.
+    /// How a game uses the feedback form: it hands over the player's save and opens the form from its own button. To
+    /// send, the project needs its own Resources/HintDotSettings. Without it the form opens, but does not send.
     /// </summary>
     public sealed class HintDotFeedbackDemo : MonoBehaviour
     {
+        private const string NoSettings = "HintDot is not started: no settings found.\n"
+                                          + "1. Create the folder Assets/Resources, if there is none.\n"
+                                          + "2. In it choose Create \u2192 HintDot \u2192 Settings and keep the name HintDotSettings.\n"
+                                          + "3. Fill in Debug Api Key and Endpoint: copy both from your app's Setup screen on app.hintdot.com.\n"
+                                          + "4. Press Play again.";
+
+        private const string SettingsNotUsed = "HintDot is not started, though its settings are there. Fill in Debug Api Key and "
+                                               + "Endpoint from your app's Setup screen on app.hintdot.com, keep Auto Initialize on and press Play again.";
+
         [SerializeField]
-        [Tooltip("Used when nothing has started HintDot yet.")]
+        [Tooltip("Optional: your settings asset, when it does not start HintDot by itself.")]
         private HintDotSettingsAsset settings = null;
         [SerializeField]
         private HintDotFeedbackForm form = null;
@@ -53,8 +62,15 @@ namespace HintDotSdk.Samples
             });
             ShowTheme();
 
-            if (settings == null || HintDot.IsInitialized)
+            if (HintDot.IsInitialized)
             {
+                return;
+            }
+
+            if (settings == null)
+            {
+                bool found = Resources.Load<HintDotSettingsAsset>(HintDotSettingsAsset.ResourceName) != null;
+                Debug.LogWarning("[HintDot sample] " + (found ? SettingsNotUsed : NoSettings), this);
                 return;
             }
 

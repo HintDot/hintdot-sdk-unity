@@ -1,6 +1,6 @@
 {
   "name": "com.hintdot.unity",
-  "version": "0.1.0-rc.9",
+  "version": "0.1.0-rc.10",
   "displayName": "HintDot",
   "description": "Event analytics for PC games: sessions, levels, errors and hardware, queued on disk for offline play.",
   "unity": "2022.3",
@@ -18,7 +18,7 @@
   "samples": [
     {
       "displayName": "Basic",
-      "description": "A ready scene with a button per SDK call and the send status: fill DebugApiKey in HintDotSampleSettings and press Play.",
+      "description": "A ready scene with a button per SDK call and the send status: it uses your HintDotSettings.",
       "path": "Samples~/Basic"
     },
     {

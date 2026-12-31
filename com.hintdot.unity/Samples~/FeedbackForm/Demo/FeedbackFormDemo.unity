@@ -783,7 +783,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5064df414c16f47d68d42122c775cc18, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  settings: {fileID: 11400000, guid: 35eb4281d1acc4c8a898836f0b3a27ca, type: 2}
+  settings: {fileID: 0}
   form: {fileID: 1377705488}
   openForm: {fileID: 1790736577}
   changeTheme: {fileID: 417757722}

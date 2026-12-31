@@ -106,6 +106,17 @@ namespace HintDotSdk.Tests
             Assert.That(BuildKeys.For(settings, BuildKind.Debug), Is.Empty, "no fallback to the release key");
         }
 
+        /* Scenario D3: the line at the start says whether anything is collected. */
+        [TestCase(HintDotMode.Full, HintDotConsent.Unknown, false, "until the player agrees")]
+        [TestCase(HintDotMode.Full, HintDotConsent.Denied, false, "the player said no")]
+        [TestCase(HintDotMode.Full, HintDotConsent.Granted, false, "collecting events")]
+        [TestCase(HintDotMode.Anonymous, HintDotConsent.Unknown, false, "collecting events")]
+        [TestCase(HintDotMode.Anonymous, HintDotConsent.Unknown, true, "the player opted out")]
+        public void StartLine_SaysWhetherAnythingIsCollected(HintDotMode mode, HintDotConsent consent, bool optedOut, string says)
+        {
+            Assert.That(StartLine.For(mode, consent, optedOut), Does.Contain(says));
+        }
+
         [Test]
         public void BuildKeys_TheEditorIsADebugBuild()
         {

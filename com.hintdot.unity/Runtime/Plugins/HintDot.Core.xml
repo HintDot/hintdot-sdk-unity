@@ -193,7 +193,8 @@
             Lets an error through once per session, and at most <see cref="F:HintDotSdk.Core.ErrorFilter.MaxPerSession"/> distinct
             errors per session: a throwing <c>Update()</c> would otherwise report every frame (Aptabase's
             rule). Errors are told apart by type and <see cref="T:HintDotSdk.Core.ErrorKey"/>, the key the server groups by,
-            so a message carrying an id or an index does not make one bug look like many.
+            so a message carrying an id or an index does not make one bug look like many. What it holds back it
+            counts, so the server learns how often each error came (<see cref="M:HintDotSdk.Core.ErrorFilter.TakeRepeats"/>).
             </summary>
             <remarks>Not thread-safe: <see cref="T:HintDotSdk.Core.HintDotClient"/> calls it under its own lock.</remarks>
         </member>
@@ -201,20 +202,44 @@
             <summary>Distinct errors reported per session.</summary>
         </member>
         <member name="M:HintDotSdk.Core.ErrorFilter.Admit(System.String,System.String,System.Collections.Generic.IList{HintDotSdk.Core.StackFrame})">
-            <summary>
-            True the first time this type and first in-app frame (or, without one, this type and masked
-            message) occur in the session, while under the cap. Null arguments count as empty.
-            </summary>
+            <summary>When filtering errors, returns true for a new key within the session limit.</summary>
         </member>
         <member name="M:HintDotSdk.Core.ErrorFilter.AdmitLogged(System.String,System.String)">
+            <summary>When filtering log lines, returns true for a new message key within the session limit.</summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ErrorFilter.Admit(System.String,System.String,System.Collections.Generic.IList{HintDotSdk.Core.StackFrame},System.DateTime)">
             <summary>
-            True the first time this type and masked message occur in the session, while under the cap. A
-            logged line is keyed by its message, not its frame: one method often logs several different lines.
-            Null arguments count as empty.
+            The error to send, the first time this type and first in-app frame (or, without one, this type and masked
+            message) occur in the session, while under the cap: the caller sets its <see cref="F:HintDotSdk.Core.ReportedError.EventId"/>.
+            <c>null</c> for one that is not sent: a repeat, counted also past the cap, or a new error over it. Null
+            arguments count as empty. <paramref name="now"/> is when it occurred, device time UTC.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ErrorFilter.AdmitLogged(System.String,System.String,System.DateTime)">
+            <summary>
+            As <see cref="M:HintDotSdk.Core.ErrorFilter.Admit(System.String,System.String,System.Collections.Generic.IList{HintDotSdk.Core.StackFrame},System.DateTime)"/> for a line of the game's log. It is keyed
+            by its message, not its frame: one method often logs several different lines.
+            </summary>
+        </member>
+        <member name="M:HintDotSdk.Core.ErrorFilter.TakeRepeats">
+            <summary>
+            The errors that came again since the last call, each with its count of the whole session. Empty when none did.
             </summary>
         </member>
         <member name="M:HintDotSdk.Core.ErrorFilter.Reset">
             <summary>Starts counting afresh: a new session began.</summary>
+        </member>
+        <member name="T:HintDotSdk.Core.ReportedError">
+            <summary>An error the session sent, and how often it came again.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ReportedError.EventId">
+            <summary>The <c>event_id</c> it was sent under. <c>null</c> until it was.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ReportedError.Repeats">
+            <summary>How many times it came after the first, in the session so far.</summary>
+        </member>
+        <member name="F:HintDotSdk.Core.ReportedError.LastAt">
+            <summary>When it last came, device time UTC.</summary>
         </member>
         <member name="T:HintDotSdk.Core.ErrorKey">
             <summary>
@@ -718,6 +743,18 @@
             which leaves room for one late send, not for three missed keep-alives.
             </summary>
         </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.ErrorRepeatEvent">
+            <summary>
+            The event that says how often an error came again in its session: the error's <c>event_id</c> as
+            <c>error_event_id</c> and the total so far as <c>repeats</c>. The server keeps it apart from the game's events.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotClient.RepeatInterval">
+            <summary>
+            How often the errors that came again are counted to the server while they go on. Also when the player steps
+            away and at the session's end, so a killed game loses at most this much of the count.
+            </summary>
+        </member>
         <member name="F:HintDotSdk.Core.HintDotClient.LevelStartEvent">
             <summary>The recommended event for starting a level, with <c>level</c>.</summary>
         </member>
@@ -833,8 +870,8 @@
             Queues a line of the game's log when <see cref="F:HintDotSdk.Core.HintDotConfig.ReportLevel"/> takes its kind: an
             error or a failed assertion as an <c>error</c> event (type <c>LogError</c> or <c>LogAssert</c>), a warning
             as a <c>warning</c> event, any other line as a <c>log</c> event, each with its stack parsed into
-            <c>frames</c>. Once per type and masked message per session (<see cref="M:HintDotSdk.Core.ErrorFilter.AdmitLogged(System.String,System.String)"/>):
-            a line logged every frame is sent once. Logged errors share the cap of
+            <c>frames</c>. Once per type and masked message per session (<see cref="M:HintDotSdk.Core.ErrorFilter.AdmitLogged(System.String,System.String,System.DateTime)"/>):
+            a line logged every frame is sent once, then counted (<see cref="F:HintDotSdk.Core.HintDotClient.ErrorRepeatEvent"/>). Logged errors share the cap of
             <see cref="F:HintDotSdk.Core.ErrorFilter.MaxPerSession"/> distinct ones with exceptions, warnings and other lines have
             one each. Cut as <see cref="M:HintDotSdk.Core.HintDotClient.ReportError(System.String,System.String,System.String)"/> cuts.
             </summary>
@@ -1342,6 +1379,15 @@
             <see cref="F:HintDotSdk.Core.FeedbackRules.MaxTextLength"/> characters. Its presence makes the event a message on the server.
             <c>null</c> for every other event, and then not sent.
             </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.ErrorEventId">
+            <summary>
+            The <see cref="F:HintDotSdk.Core.HintDotEvent.EventId"/> of the error that came again, for a <see cref="F:HintDotSdk.Core.HintDotClient.ErrorRepeatEvent"/> only.
+            <c>null</c> for every other event, and then neither it nor <see cref="F:HintDotSdk.Core.HintDotEvent.Repeats"/> is sent.
+            </summary>
+        </member>
+        <member name="F:HintDotSdk.Core.HintDotEvent.Repeats">
+            <summary>How many times that error came after the first, in the whole session so far.</summary>
         </member>
         <member name="M:HintDotSdk.Core.HintDotEvent.ToJson">
             <summary>The event as one line of JSON, without a line break.</summary>
