@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **How often an error came:** an exception thrown in every frame is still sent once per session, and HintDot now shows
+  how many times it came in each session. The count goes about once a minute, when the player leaves the game's window
+  and when the game quits.
 - **A line in the console when HintDot starts**, in the Editor and development builds, and in any build with
   `VerboseLog` on. It says when nothing is collected and why, such as a player who has not answered yet.
 - **The samples bring no settings of their own.** Basic and Feedback Form use your `Resources/HintDotSettings`, and say
