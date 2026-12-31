@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-rc.10
 
 - **How often an error came:** an exception thrown in every frame is still sent once per session, and HintDot now shows
   how many times it came in each session. The count goes about once a minute, when the player leaves the game's window
